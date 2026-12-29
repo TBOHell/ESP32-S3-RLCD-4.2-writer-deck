@@ -46,13 +46,15 @@ int main(){
   files.clear();
   editor.body="previous session";
   assert(loadDraft()&&editor.body.empty()&&editor.pos==0);
-  // The clipboard comes back after sleep. A damaged one is ignored.
+  // The clipboard comes back after switching off. A damaged one is ignored.
   Editor::clipboard.clear();
   keepClipboard();
   restoreClipboard();
   assert(files.empty()&&Editor::clipboard.empty());
   Editor::clipboard="caf\xc3\xa9\n";
+  Editor::clipped=true;
   keepClipboard();
+  assert(!Editor::clipped);
   Editor::clipboard.clear();
   restoreClipboard();
   assert(Editor::clipboard=="caf\xc3\xa9\n");

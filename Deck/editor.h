@@ -4,6 +4,7 @@
 struct Editor {
   static constexpr size_t none=std::string::npos;
   inline static std::string clipboard; // Shared by every text and the name field.
+  inline static bool clipped=false; // The card does not hold it yet.
   std::string body;
   size_t pos=0,changeAt=0;
   size_t mark=none; // Where the selection began. The cursor is its other end.
@@ -71,7 +72,10 @@ struct Editor {
       }
     }
     if(m&0x11&&!(m&0xcc)){
-      if((k==6||k==27)&&selected())clipboard=body.substr(from(),to()-from());
+      if((k==6||k==27)&&selected()){
+        clipboard=body.substr(from(),to()-from());
+        clipped=true;
+      }
       if(k==27&&selected())return replace(from(),to(),{});
       if(k==25&&!clipboard.empty())return replace(from(),to(),clipboard);
       if(k==75||k==78){

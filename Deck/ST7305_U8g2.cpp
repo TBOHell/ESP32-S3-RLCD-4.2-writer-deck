@@ -100,10 +100,10 @@ void ST7305_U8g2::_show()
   _frame.sent();
 }
 
-void ST7305_U8g2::rest(bool keepPicture)
+void ST7305_U8g2::rest()
 {
   delay(40); // Let the panel show the last picture.
-  _cmd_data(keepPicture ? 0x39 : 0x10); // One pass a second, or fully off.
+  _cmd_data(0x39); // Low-power mode.
   delay(100);
 }
 

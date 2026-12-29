@@ -15,14 +15,13 @@ int main() {
   assert(pairingAllowed(1,UINT32_MAX-10,50) && pairingAllowed(1,101,100));
   // A connected computer is never dropped for USB host mode.
   assert(inputMode(2,true)==1 && inputMode(2,false)==2 && inputMode(1,true)==1);
-  // The right button never sleeps a deck that has no keyboard.
+  // The right button does nothing once a keyboard is connected.
   assert(rightButton(44,false)==Press::None && rightButton(44,true)==Press::None);
   assert(rightButton(45,false)==Press::Bluetooth && rightButton(900,false)==Press::Usb);
-  assert(rightButton(45,true)==Press::Sleep && rightButton(2000,true)==Press::Sleep);
+  assert(rightButton(45,true)==Press::None && rightButton(2000,true)==Press::None);
 
-  // Either Ctrl key saves or sleeps. Nothing else does.
-  assert(command(22,1)==Command::Save && command(22,16)==Command::Save && command(20,1)==Command::Sleep);
-  assert(command(22,0)==Command::None && command(20,2)==Command::None && command(4,1)==Command::None);
+  // Either Ctrl key saves.
+  assert(saveKey(22,1) && saveKey(22,16) && !saveKey(22,0) && !saveKey(22,2) && !saveKey(4,1));
 
   // Invalid reports are atomic; release clears held keys.
   memset(lastKeys,0,sizeof lastKeys);

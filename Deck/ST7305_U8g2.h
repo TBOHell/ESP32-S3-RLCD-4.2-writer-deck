@@ -37,8 +37,8 @@ public:
   void begin(uint8_t tile_buf_height = 0, const u8g2_cb_t *rotation = U8G2_R0);
   void reset();
   void fullInit();
-  // For deep sleep. Starting up again wakes the panel.
-  void rest(bool keepPicture);
+  // For deep sleep: keeps the picture at one pass a second. Starting up again wakes the panel.
+  void rest();
 
   U8G2 *getU8g2()
   {

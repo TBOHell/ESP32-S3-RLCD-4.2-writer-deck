@@ -20,10 +20,10 @@ int main(){
   const int X=27,C=6,V=25,Left=80,Right=79;
   Editor s;
   s.body="one two three";s.recount();
-  assert(!s.key(V,1)&&!s.key(X,1)&&!s.key(C,1)&&s.body=="one two three"); // Nothing yet.
+  assert(!s.key(V,1)&&!s.key(X,1)&&!s.key(C,1)&&!Editor::clipped&&s.body=="one two three"); // Nothing yet.
   for(int i=0;i<4;i++)s.key(Right,2);
   assert(s.selected()&&s.from()==0&&s.to()==4);
-  assert(!s.key(C,1)&&s.selected()&&Editor::clipboard=="one ");
+  assert(!s.key(C,1)&&s.selected()&&Editor::clipped&&Editor::clipboard=="one ");
   assert(s.key(X,0x10)&&s.body=="two three"&&s.pos==0&&s.words==2&&!s.selected());
   assert(!s.key(X,1)&&!s.key(C,1)&&Editor::clipboard=="one "); // An empty selection keeps it.
   s.pos=s.body.size();

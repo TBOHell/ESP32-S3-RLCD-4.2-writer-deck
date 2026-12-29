@@ -15,7 +15,7 @@ Editor editor;
 SaveState saves;
 PowerState powerState;
 #include "writer.h"
-bool mounted=false,selected=false,sleepPending=false;
+bool mounted=false,selected=false;
 const char* recoveryProblem=nullptr;
 uint32_t activity;
 bool serialOpen=true;
@@ -73,7 +73,7 @@ void loop(){
   static const char* previous=nullptr;
   static uint32_t pin=0;
   static bool wasPairing=false;
-  bool refresh=false,save=false,sleepNow=false,sleepTap=false;
+  bool refresh=false,save=false;
   uint32_t now=millis();
   // Full speed to write and draw, slow while waiting for the next key.
   setCpuFrequencyMhz(uxQueueMessagesWaiting(keys)||now-activity<3000?240:80);
@@ -96,7 +96,7 @@ void loop(){
   if(pressed!=menuHeld && now-menuEdge>=45){
     menuHeld=pressed;
     menuEdge=now;
-    if(pressed){armed=true;activity=now;sleepPending=false;}
+    if(pressed){armed=true;activity=now;}
     else if(armed){if(!passkey)menuKey(41);refresh=true;armed=false;}
   }
   if(menuHeld&&armed&&now-menuEdge>=700){
@@ -124,8 +124,7 @@ void loop(){
     else if(down){
       Press press=rightButton(now-down,keyboards>0);
       down=0;
-      if(press==Press::Sleep)sleepTap=true;
-      else if(press!=Press::None){
+      if(press!=Press::None){
         startInput(press==Press::Usb?2:1,true);
         activity=now;
         refresh=true;
@@ -167,17 +166,14 @@ void loop(){
   Key k;
   // After Enter on a text, a name or a deletion, later keys wait for the result.
   for(int batch=0;batch<32&&!chosen&&!named&&!removing&&xQueueReceive(keys,&k,0);batch++){
-    sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
     repeat.stop();
     if(dropped&&k.code==41){dropped=false;continue;}
-    Command cmd=command(k.code,k.mods);
-    if(cmd!=Command::None&&mounted&&!offerRecovery){
-      save|=cmd==Command::Save;
-      sleepNow=cmd==Command::Sleep;
+    if(saveKey(k.code,k.mods)&&mounted&&!offerRecovery){
+      save=true;
       // The first time a text is saved by hand, ask for its name.
-      if(save&&!page&&!asked&&!saves.failures&&!editor.body.empty()&&unnamed(openName())){
+      if(!page&&!asked&&!saves.failures&&!editor.body.empty()&&unnamed(openName())){
         asked=true;
         startNaming(openName());
       }
@@ -285,8 +281,7 @@ void loop(){
       for(int i=1;i<textCount;i++)if(sameName(texts[i-1].name,focus))textRow=i;
     }
   }
-  sleepNow|=sleepTap; // A key pressed at the same moment does not cancel the button.
-  if(page!=repeatPage||sleepNow||sleepPending)repeat.stop();
+  if(page!=repeatPage)repeat.stop();
   if(page)column=-1; // The typeface may change.
   if(repeat.due(keyboards>0?repeatHeld.load():0,now)){
     if(act(repeat.key,repeat.mods)){
@@ -294,9 +289,10 @@ void loop(){
       refresh=true;
     }else repeat.stop();
   }
-  sleepPending|=sleepNow;
-  bool resting=sleepPending||powerState.stop||now-activity>=minutes[settings[5]]*60000UL;
+  bool resting=powerState.stop||now-activity>=minutes[settings[5]]*60000UL;
   if(save&&saves.dirty())saves.requested=true;
+  // Before the text is saved, so words that were cut are always somewhere on the card.
+  if(mounted&&!offerRecovery&&!saves.busy)keepClipboard();
   if(saves.due(now,resting)){
     beginSave();
     refresh=true;
@@ -306,16 +302,12 @@ void loop(){
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_18,0);
     drawSleep();
     if(uxQueueMessagesWaiting(keys)||!digitalRead(0)||!digitalRead(18)){
-      sleepPending=false;
       activity=millis();
       draw();
       return;
     }
-    if(mounted){
-      keepClipboard();
-      SD_MMC.end();
-    }
-    lcd.rest(powerState.stop);
+    if(mounted)SD_MMC.end();
+    lcd.rest();
     esp_deep_sleep_start();
   }
   if(refresh||previous!=connection||pin!=passkey||wasPairing!=pairing){

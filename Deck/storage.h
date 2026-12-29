@@ -107,10 +107,12 @@ bool readText(const char* path){
   return true;
 }
 
-// Sleep clears the memory, so the card keeps what was cut or copied.
+// The card keeps what was cut or copied, so it outlasts switching off.
+// One attempt each time: a failing card must not hold up the keyboard.
 const char* const clipFile="/DECK/CLIPBOARD";
 void keepClipboard(){
-  if(Editor::clipboard.empty())return;
+  if(!Editor::clipped)return;
+  Editor::clipped=false;
   File f=SD_MMC.open(clipFile,FILE_WRITE);
   if(f)f.write((const uint8_t*)Editor::clipboard.data(),Editor::clipboard.size());
   f.close();

@@ -87,19 +87,19 @@ void centered(int y,const uint8_t* font,const char* words){
 void drawShortcuts(){
   static const char* const rows[][2]={
     {"Esc","Settings, or back"},{"F1","This page"},{"F2","Your texts"},
-    {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
+    {"Ctrl  S","Save now"},
     {"Shift   arrows","Select"},{"Ctrl  X  C  V","Cut, copy, paste"},
     {"Page Up, Down","Previous or next paragraph"},
     {"Ctrl  Page Up, Down","Top or bottom"},
     {"Right Alt   -  .","Em dash, ellipsis"},
     {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
     {"Right Alt   letter","Accent, as in caf\u00e9"}};
-  int y=50;
+  int y=52;
   screen->setFont(u8g2_font_helvR10_te);
   for(auto& row:rows){
     screen->drawUTF8(edge,y,row[0]);
     screen->drawUTF8(168,y,row[1]);
-    y+=19;
+    y+=20;
   }
 }
 // One line in the current font, cut off before limit. Returns where it ended.
@@ -260,10 +260,12 @@ void drawRecovery(){
   text(203,u8g2_font_helvR10_te,"R          Use the recovered copy as draft");
   if(recoveryProblem)text(240,u8g2_font_helvR10_te,recoveryProblem);
 }
-// A blank page, so nobody types into a sleeping deck.
+// The processor cannot sense the power button, so the page says how to start again.
 void drawSleep(){
   screen->clearBuffer();
-  if(powerState.stop)centered(150,u8g2_font_helvR12_te,"Low battery. Please charge.");
+  buttonLabel(211,"Power");
+  centered(150,u8g2_font_helvR12_te,powerState.stop?"Low battery. Please charge.":mounted?"Asleep. Your words are saved.":"Asleep.");
+  if(!powerState.stop)centered(174,u8g2_font_helvR10_te,"Turn it off and on with Power to write.");
   present();
 }
 void drawFooter(const char* alert){
@@ -309,7 +311,7 @@ void draw(){
   if(named){
     if(!passkey)buttonLabel(164,page?"Back":"Menu");
     buttonLabel(211,"Power");
-    buttonLabel(258,keyboards?"Sleep":"Pair");
+    if(!keyboards)buttonLabel(258,"Pair");
   }
   if(setup)drawPairing();
   else if(page==1)drawSettings();

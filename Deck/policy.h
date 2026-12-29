@@ -12,19 +12,14 @@ inline bool pairingAllowed(int bonds,uint32_t opened,uint32_t now){
 }
 // A computer and a USB keyboard need the same port. The computer keeps it.
 inline int inputMode(int choice,bool computer){return choice==2&&computer?1:choice;}
-enum class Press{None,Sleep,Bluetooth,Usb};
-// The right button sleeps only while a keyboard is connected.
+enum class Press{None,Bluetooth,Usb};
+// The right button only pairs, so it does nothing while a keyboard is connected.
 inline Press rightButton(uint32_t held,bool keyboard){
-  if(held<45)return Press::None;
-  if(keyboard)return Press::Sleep;
+  if(held<45||keyboard)return Press::None;
   return held>=900?Press::Usb:Press::Bluetooth;
 }
-// These work on every screen, whichever Ctrl key is held.
-enum class Command{None,Save,Sleep};
-inline Command command(int key,int mods){
-  if(!(mods&0x11))return Command::None;
-  return key==22?Command::Save:key==20?Command::Sleep:Command::None;
-}
+// Ctrl+S works on every screen, whichever Ctrl key is held.
+inline bool saveKey(int key,int mods){return key==22&&mods&0x11;}
 // Backspace, the arrows, Page Up and Page Down repeat while held. Each has a bit.
 inline uint8_t repeatBit(int key){
   return key==42?1:key==75?32:key==78?64:key>=79&&key<=82?2<<(key-79):0;
