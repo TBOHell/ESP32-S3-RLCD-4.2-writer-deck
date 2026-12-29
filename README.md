@@ -102,7 +102,7 @@ For a repeatable hardware check, before keyboard selection with no card mounted,
 
 ## Hardware verification still needed
 
-The panel redraws itself about 53 times a second and signals each new pass on GPIO6. The deck waits for that signal, then sends only the changed lines in one go. A full screen takes about 6 ms, so it stays ahead of the pass and old and new text should not mix. Sending ? over USB serial prints the measured timing and the processor speed.
+The panel redraws itself about 26 times a second, because black text looked gray at twice that rate. It signals each new pass on GPIO6. The deck waits for that signal, then sends only the changed lines in one go. A full screen takes about 6 ms, so it stays ahead of the pass and old and new text should not mix. Sending ? over USB serial prints the measured timing and the processor speed.
 
 The processor runs at 240 MHz while you write and drops to 80 MHz after three seconds without a key. A key brings it straight back. In sleep the panel is switched off. If the battery ran low, it stays in its low-power mode instead, about one pass a second, so the message remains visible.
 
