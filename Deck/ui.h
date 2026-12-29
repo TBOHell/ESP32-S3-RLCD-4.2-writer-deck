@@ -80,7 +80,7 @@ void centered(int y,const uint8_t* font,const char* words){
 }
 void drawShortcuts(){
   static const char* const rows[][2]={
-    {"Esc","Settings, or back"},{"F1","This page"},{"F2","Only the text"},
+    {"Esc","Settings, or back"},{"F1","This page"},
     {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
     {"Right Alt   -  .","Em dash, ellipsis"},
     {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
@@ -112,7 +112,7 @@ void drawSettings(){
   screen->setFont(fonts[settings[0]][settings[1]]);
   screen->drawStr(layout.margin,257,"The day began quietly.");
 }
-void drawDraft(int inset=30,int height=232){
+void drawDraft(int inset,int height){
   screen->setFont(fonts[settings[0]][settings[1]]);
   size_t start=layout.cachedTop(editor.body,editor.pos,height);
   for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
@@ -204,15 +204,9 @@ void draw(){
     editor.limit?"Not enough space for character":
     editor.body.size()==65536?"Draft full":nullptr;
   bool setup=passkey||(pairing&&!keyboards&&!page&&mounted);
-  if(focusMode&&!page&&mounted&&!setup&&!offerRecovery){
-    if(!alert&&bars==0)alert="Low battery";
-    drawDraft(8,alert?260:284);
-    if(alert)text(289,u8g2_font_helvR08_te,alert);
-    present();
-    return;
-  }
   // The buttons are named whenever they matter, and stay quiet while writing.
-  if(page||setup||!keyboards||!mounted||offerRecovery){
+  bool named=page||setup||!keyboards||!mounted||offerRecovery;
+  if(named){
     buttonLabel(164,page?"Back":"Menu");
     buttonLabel(211,"Power");
     buttonLabel(258,keyboards?"Sleep":"Pair");
@@ -223,7 +217,8 @@ void draw(){
   else if(page==3)drawShortcuts();
   else if(!mounted)drawProblem();
   else if(offerRecovery)drawRecovery();
-  else drawDraft();
+  else if(named)drawDraft(30,232);
+  else drawDraft(12,254);
   drawFooter(alert);
   present();
 }

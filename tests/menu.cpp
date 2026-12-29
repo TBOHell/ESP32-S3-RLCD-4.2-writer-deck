@@ -53,15 +53,8 @@ int main(){
   assert(menuKey(40)&&page==1&&selection==8);
   assert(menuKey(58)&&page==3&&returnPage==1);
   assert(menuKey(42)&&page==3); assert(menuKey(58)&&page==1);
-  assert(menuKey(59)&&page==0&&focusMode);
+  assert(menuKey(41)&&page==0);
   assert(!menuKey(4));
-  assert(menuKey(58)&&page==3);
-  assert(menuKey(41)&&page==0&&focusMode);
-  assert(menuKey(59)&&page==0&&!focusMode);
-  for(int i=1;i<=3;i++){
-    page=i;
-    assert(menuKey(59)&&focusMode&&page==0);
-    assert(menuKey(59)&&!focusMode);
-  }
+  assert(!menuKey(59)&&page==0); // F2 does nothing.
   return 0;
 }
