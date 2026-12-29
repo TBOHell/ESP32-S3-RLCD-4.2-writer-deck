@@ -90,6 +90,22 @@ bool nameAllowed(const std::string& s){
   }
   return true;
 }
+// Deletes a text with its backup and interrupted copy. The text goes last, so a
+// failure leaves it in the list. Deleting the open text leaves an empty new one.
+bool deleteText(const std::string& name){
+  const TextPaths p(name);
+  if(!SD_MMC.exists(p.text.c_str()))return false;
+  for(auto path:{&p.backup,&p.temp,&p.text})
+    if(SD_MMC.exists(path->c_str())&&!SD_MMC.remove(path->c_str()))return false;
+  if(sameName(name,openName())){
+    std::string fresh=freeName("TEXT");
+    if(!fresh.empty())useText(fresh);
+    editor=Editor{};
+    crlf=bom=offerRecovery=false;
+    known=0;
+  }
+  return true;
+}
 enum class Rename{Done,Taken,Failed};
 Rename renameText(const std::string& from,const std::string& to){
   const TextPaths a(from),b(to);

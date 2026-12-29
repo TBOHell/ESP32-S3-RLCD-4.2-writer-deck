@@ -12,9 +12,11 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 
 ## Your texts
 
-Press F2 to see every text in /DECK, with its opening words. Up, Down, Page Up and Page Down move through the list. Enter opens a text, R renames it, and F2 or Esc goes back to writing. The first row starts a new text. The open text is saved before the list appears, and the deck starts with the last text you opened.
+Press F2 to see every text in /DECK, with its opening words. Up, Down, Page Up and Page Down move through the list. Enter opens a text, R renames it, Backspace deletes it, and F2 or Esc goes back to writing. The first row starts a new text. The open text is saved before the list appears, and the deck starts with the last text you opened.
 
-A text begins as DRAFT.TXT or TEXT001.TXT, and autosave uses that name until you choose another. Give it a name at the first Ctrl+S, or later with F2 and R. Leaving the name empty keeps the automatic one. A name can have up to 60 bytes and cannot contain \\ / : * ? " < > or |. The deck adds .txt and never replaces another text. There is no way to delete a text on the deck. Use a computer for that.
+A text begins as DRAFT.TXT or TEXT001.TXT, and autosave uses that name until you choose another. Give it a name at the first Ctrl+S, or later with F2 and R. Leaving the name empty keeps the automatic one. A name can have up to 60 bytes and cannot contain \\ / : * ? " < > or |. The deck adds .txt and never replaces another text.
+
+Before deleting, the deck asks. Enter deletes the text together with its backup, and Esc keeps it. This cannot be undone. If you delete the text you have open, you get an empty new one.
 
 Texts copied to /DECK from a computer appear too if their names end in .txt. Folders are not shown. If the card does not have the last text you opened, the deck opens DRAFT.TXT.
 
@@ -86,7 +88,7 @@ arduino-cli upload -b esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=huge_app
 
 Run `tests/run.sh` with a C++17 compiler supporting UndefinedBehaviorSanitizer. Set CXX to a compiler path if needed, and name suites to run only those, as in `tests/run.sh texts menu`. No hardware or SD card is touched.
 
-The deterministic stress test exercises 100,000 rounds of editing, line wrapping, menu navigation, battery readings and HID input. The in-memory card tests inject operation failures across six file sizes up to 64 KiB and simulate reopening the draft. They also cover listing, opening and renaming texts with a failure at every step. They also check corrupted readback, isolated temporary files and all 256 possible single-byte values. The Unicode test round-trips every code point, rejects malformed UTF-8 and runs 3,000 random edits on mixed text. The mock assumes each rename is atomic. Physical power loss during a FAT sector write, hardware timing and actual Bluetooth pairing need separate tests.
+The deterministic stress test exercises 100,000 rounds of editing, line wrapping, menu navigation, battery readings and HID input. The in-memory card tests inject operation failures across six file sizes up to 64 KiB and simulate reopening the draft. They also cover listing, opening, renaming and deleting texts with a failure at every step. They also check corrupted readback, isolated temporary files and all 256 possible single-byte values. The Unicode test round-trips every code point, rejects malformed UTF-8 and runs 3,000 random edits on mixed text. The mock assumes each rename is atomic. Physical power loss during a FAT sector write, hardware timing and actual Bluetooth pairing need separate tests.
 
 ## Trust and recovery
 

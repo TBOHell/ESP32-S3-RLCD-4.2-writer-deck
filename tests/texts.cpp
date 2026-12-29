@@ -116,4 +116,30 @@ int main(){
   files={{P("other.txt"),"other"}};
   SD_MMC.mounted=false;
   assert(listTexts()&&texts.size()==1&&files.size()==1&&files[P("other.txt")]=="other");
+
+  // Deleting takes the companions too and touches nothing else.
+  const Files two={{P("a.txt"),"text"},{P("a.txt.BAK"),"backup"},{P("a.txt.TMP"),"temp"},{P("b.txt"),"two"},{P("b.txt.BAK"),"b"}};
+  start(two,"b.txt");
+  assert(deleteText("a.txt")&&files==(Files{{P("b.txt"),"two"},{P("b.txt.BAK"),"b"}}));
+  assert(openName()=="b.txt"&&editor.body=="two"&&known==fingerprint("two"));
+  assert(!deleteText("a.txt"));
+  // Deleting the open text leaves an empty one that does not bring it back.
+  start(two,"a.txt");
+  assert(offerRecovery&&deleteText("a.txt")&&editor.body.empty()&&!known&&!offerRecovery);
+  assert(openName()=="TEXT001.TXT"&&files.size()==2&&listTexts()&&texts.size()==1);
+  editor.body="new";
+  assert(saveDraft()&&files[P("TEXT001.TXT")]=="new"&&!files.count(P("a.txt")));
+  // If any step fails, the text itself is still there and still open.
+  for(int stop=1;;stop++){
+    start(two,"a.txt");
+    step=0;failAt=stop;
+    bool ok=deleteText("a.txt");
+    failAt=0;
+    if(ok){assert(stop==4);break;}
+    assert(files[P("a.txt")]=="text"&&files[P("b.txt")]=="two"&&openName()=="a.txt"&&editor.body=="text");
+    assert(deleteText("a.txt"));
+  }
+  start(two,"b.txt");
+  SD_MMC.mounted=false;
+  assert(!deleteText("a.txt")&&files==two);
 }

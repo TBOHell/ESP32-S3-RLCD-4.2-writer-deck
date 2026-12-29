@@ -70,6 +70,17 @@ int main(){
   assert(menuKey(40)&&chosen&&page==TextsPage);
   assert(menuKey(59)&&page==0&&!chosen);
   assert(menuKey(59)&&menuKey(41)&&page==0);
+  // Backspace asks before deleting. Only Enter goes ahead, and New text has nothing to delete.
+  page=TextsPage;listed=false;textRow=3;
+  assert(menuKey(42)&&page==TextsPage);
+  listed=true;textRow=0;
+  assert(menuKey(42)&&page==TextsPage);
+  textRow=3;
+  assert(menuKey(42)&&page==DeletePage&&!removing);
+  for(int k:{42,4,81,82,75,78,44})assert(menuKey(k)&&page==DeletePage&&!removing&&textRow==3);
+  assert(menuKey(41)&&page==TextsPage&&!removing&&textRow==3);
+  assert(menuKey(42)&&menuKey(40)&&removing&&page==DeletePage);
+  assert(menuKey(59)&&page==TextsPage&&!removing);
   // Esc on the name screen goes back to where it was opened.
   for(int from:{0,int(TextsPage)}){
     page=NamePage;nameReturn=from;

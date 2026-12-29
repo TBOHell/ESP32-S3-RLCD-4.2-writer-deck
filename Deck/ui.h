@@ -158,6 +158,16 @@ void drawName(){
   if(textProblem)text(178,u8g2_font_helvR10_te,textProblem);
   else if(naming.body.empty()&&unnamed(renaming))text(178,u8g2_font_helvR10_te,("Leave it empty to keep "+title(renaming)+".").c_str());
 }
+void drawDelete(){
+  TextFile& file=texts[textRow-1];
+  text(96,u8g2_font_helvR14_te,"Delete this text?");
+  screen->setFont(u8g2_font_helvR12_te);
+  line(edge,130,400-edge,title(file.name));
+  screen->setFont(u8g2_font_helvR08_te);
+  line(edge,150,400-edge,preview(file));
+  text(190,u8g2_font_helvR10_te,sameName(file.name,openName())?
+    "You have this text open. This cannot be undone.":"This cannot be undone.");
+}
 void drawKeyboards(){
   int n=std::min<int>(6,prefs.getUChar("bonds",0));
   screen->setFont(u8g2_font_helvR12_te);
@@ -239,14 +249,15 @@ void drawSleep(){
   present();
 }
 void drawFooter(const char* alert){
-  char count[48];
+  char count[80];
   const char* status=alert;
   bool writing=mounted&&!page&&!offerRecovery;
   if(!status&&!keyboards)status=connection;
   if(!status&&writing&&editor.body.empty())status="Esc  Settings     F2  Texts";
   if(!status&&page==NamePage)status="Enter  Keep name     Esc  Cancel";
+  if(!status&&page==DeletePage)status="Enter  Delete     Esc  Keep";
   if(!status&&page==TextsPage&&listed){
-    int n=snprintf(count,sizeof count,textRow?"Enter  Open     R  Rename":"Enter  Start");
+    int n=snprintf(count,sizeof count,textRow?"Enter  Open     R  Rename     Backspace  Delete":"Enter  Start");
     if(textCount>textRows)snprintf(count+n,sizeof count-n,"     %d of %d",textRow+1,textCount);
     status=count;
   }
@@ -288,6 +299,7 @@ void draw(){
   else if(page==3)drawShortcuts();
   else if(page==TextsPage)drawTexts();
   else if(page==NamePage)drawName();
+  else if(page==DeletePage)drawDelete();
   else if(!mounted)drawProblem();
   else if(offerRecovery)drawRecovery();
   else if(named)drawDraft(30,232);

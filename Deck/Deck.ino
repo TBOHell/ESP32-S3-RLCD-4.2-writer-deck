@@ -157,8 +157,8 @@ void loop(){
     return textRow!=was;
   };
   Key k;
-  // After Enter on a text or a name, later keys wait for the result.
-  for(int batch=0;batch<32&&!chosen&&!named&&xQueueReceive(keys,&k,0);batch++){
+  // After Enter on a text, a name or a deletion, later keys wait for the result.
+  for(int batch=0;batch<32&&!chosen&&!named&&!removing&&xQueueReceive(keys,&k,0);batch++){
     sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
@@ -191,6 +191,11 @@ void loop(){
       startNaming(texts[textRow-1].name);
       continue;
     }
+    if(page==TextsPage&&k.code==42){
+      textProblem=nullptr;
+      menuKey(42);
+      continue;
+    }
     if((page==NamePage||page==TextsPage)&&k.code!=41&&k.code!=58&&k.code!=59&&k.code!=40){
       if(act(k.code,k.mods)){repeat.start(k.code,now);repeatPage=page;}
       continue;
@@ -215,6 +220,7 @@ void loop(){
   // The list, opening and naming use the card, so they wait for the save worker.
   if(page!=TextsPage)chosen=false;
   if(page!=NamePage)named=false;
+  if(page!=DeletePage)removing=false;
   if(named&&saves.failures){ // Never keep the keyboard waiting for a failing card.
     named=false;
     refresh=true;
@@ -246,6 +252,23 @@ void loop(){
         listed=false;
         page=nameReturn;
       }else textProblem=result==Rename::Taken?"That name is taken.":"Cannot rename. Check the card.";
+    }
+    if(removing){
+      removing=false;
+      refresh=true;
+      std::string name=texts[textRow-1].name;
+      focus=name;
+      // No retry after a remount: it might be another card with a text of this name.
+      if(deleteText(name)){
+        focus=textRow<textCount-1?texts[textRow].name:textRow>1?texts[textRow-2].name:"";
+        if(!known){ // The open text was deleted, so an empty one took its place.
+          prefs.putString("text",openName().c_str());
+          layout.invalidate();
+          asked=false;
+        }
+      }else textProblem="Cannot delete. Check the card.";
+      listed=false;
+      page=TextsPage;
     }
     if(page==TextsPage&&!listed){
       listed=refresh=true;
