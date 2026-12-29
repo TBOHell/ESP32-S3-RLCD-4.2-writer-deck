@@ -10,6 +10,7 @@ ST7305_U8g2 lcd;
 U8G2* screen;
 Editor editor;
 #include "storage.h"
+#include "texts.h"
 #include "session.h"
 SaveState saves;
 PowerState powerState;
@@ -38,6 +39,7 @@ void setup(){
     // Confirm a low reading before accessing the card on a depleted wake.
     for(int i=0;i<2;i++){delay(250);readBattery();powerState.sample(trimmedMV);}
   }
+  useText(prefs.getString("text","DRAFT.TXT").c_str());
   if(!powerState.stop)mounted=loadDraft();
   else storageError="Low battery";
   if(mounted&&!startWriter()){
@@ -128,6 +130,9 @@ void loop(){
     }
   }
   static KeyRepeat repeat;
+  static int repeatPage=0;
+  static std::string focus; // The row to select in the list.
+  static bool named=false,asked=false; // A name was entered; this text was asked about.
   static int column=-1; // Where Up and Down aim, in pixels.
   auto edit=[&](int code,int mods){
     size_t was=editor.pos;
@@ -143,8 +148,17 @@ void loop(){
     saves.edit(now);
     return true;
   };
+  // Keys that act the same when pressed and when held.
+  auto act=[&](int code,int mods){
+    if(page==NamePage)return nameKey(code,mods);
+    if(page!=TextsPage)return edit(code,mods);
+    int was=textRow;
+    menuKey(code);
+    return textRow!=was;
+  };
   Key k;
-  for(int batch=0;batch<32&&xQueueReceive(keys,&k,0);batch++){
+  // After Enter on a text or a name, later keys wait for the result.
+  for(int batch=0;batch<32&&!chosen&&!named&&xQueueReceive(keys,&k,0);batch++){
     sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
@@ -154,6 +168,31 @@ void loop(){
     if(cmd!=Command::None&&mounted&&!offerRecovery){
       save|=cmd==Command::Save;
       sleepNow=cmd==Command::Sleep;
+      // The first time a text is saved by hand, ask for its name.
+      if(save&&!page&&!asked&&!saves.failures&&!editor.body.empty()&&unnamed(openName())){
+        asked=true;
+        startNaming(openName());
+      }
+      continue;
+    }
+    if(k.code==59){
+      if(!mounted||offerRecovery)continue;
+      save=true; // The list shows only what the card holds.
+      textProblem=nullptr;
+      focus=openName();
+    }
+    if(page==NamePage&&k.code==40){
+      std::string name=cleanName(naming.body);
+      if(name.empty()||name==renaming)page=nameReturn;
+      else named=true;
+      continue;
+    }
+    if(page==TextsPage&&k.code==21&&listed&&textRow){
+      startNaming(texts[textRow-1].name);
+      continue;
+    }
+    if((page==NamePage||page==TextsPage)&&k.code!=41&&k.code!=58&&k.code!=59&&k.code!=40){
+      if(act(k.code,k.mods)){repeat.start(k.code,now);repeatPage=page;}
       continue;
     }
     if(menuKey(k.code)||!mounted)continue;
@@ -171,13 +210,56 @@ void loop(){
       continue;
     }
     bool vertical=k.code==81||k.code==82;
-    if(!(k.mods&0x11&&!vertical)&&edit(k.code,k.mods))repeat.start(k.code,now);
+    if(!(k.mods&0x11&&!vertical)&&edit(k.code,k.mods)){repeat.start(k.code,now);repeatPage=0;}
+  }
+  // The list, opening and naming use the card, so they wait for the save worker.
+  if(page!=TextsPage)chosen=false;
+  if(page!=NamePage)named=false;
+  if(named&&saves.failures){ // Never keep the keyboard waiting for a failing card.
+    named=false;
+    refresh=true;
+    textProblem="The text is not saved yet.";
+  }
+  if(mounted&&!offerRecovery&&!saves.busy&&!saves.dirty()){
+    if(chosen){
+      chosen=false;
+      refresh=true;
+      std::string name=textRow?texts[textRow-1].name:"";
+      if(textRow&&known&&sameName(name,openName()))page=0; // Already open.
+      else if(openText(name)||(remount()&&openText(name))){
+        prefs.putString("text",openName().c_str());
+        layout.invalidate();
+        recoveryProblem=nullptr;
+        asked=false;
+        page=0;
+      }else textProblem="Cannot open this text. Check it on a computer.";
+    }
+    if(named){
+      named=false;
+      refresh=true;
+      std::string name=cleanName(naming.body);
+      Rename result=renameText(renaming,name);
+      if(result==Rename::Failed&&remount())result=renameText(renaming,name);
+      if(result==Rename::Done){
+        prefs.putString("text",openName().c_str());
+        focus=name;
+        listed=false;
+        page=nameReturn;
+      }else textProblem=result==Rename::Taken?"That name is taken.":"Cannot rename. Check the card.";
+    }
+    if(page==TextsPage&&!listed){
+      listed=refresh=true;
+      if(!listTexts())textProblem="Cannot read the card.";
+      textCount=texts.size()+1;
+      textRow=0;
+      for(int i=1;i<textCount;i++)if(sameName(texts[i-1].name,focus))textRow=i;
+    }
   }
   sleepNow|=sleepTap; // A key pressed at the same moment does not cancel the button.
-  if(page||sleepNow||sleepPending)repeat.stop();
+  if(page!=repeatPage||sleepNow||sleepPending)repeat.stop();
   if(page)column=-1; // The typeface may change.
   if(repeat.due(keyboards>0?repeatHeld.load():0,now)){
-    if(edit(repeat.key,0)){
+    if(act(repeat.key,0)){
       activity=now;
       refresh=true;
     }else repeat.stop();

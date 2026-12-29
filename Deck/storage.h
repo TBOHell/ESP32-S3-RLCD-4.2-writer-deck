@@ -3,21 +3,45 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <strings.h>
 #include <string_view>
-const char *draft="/DECK/DRAFT.TXT", *temp="/DECK/NEW.TMP", *backup="/DECK/OLD.BAK";
+// The open text and its two companions. Each text has its own, so an interrupted
+// save is always matched with the text it belongs to.
+struct TextPaths{
+  std::string text,temp,backup;
+  explicit TextPaths(const std::string& name):text("/DECK/"+name){
+    bool first=!strcasecmp(name.c_str(),"DRAFT.TXT");
+    temp=first?"/DECK/NEW.TMP":text+".TMP";
+    backup=first?"/DECK/OLD.BAK":text+".BAK";
+  }
+  bool used()const{
+    return SD_MMC.exists(text.c_str())||SD_MMC.exists(temp.c_str())||SD_MMC.exists(backup.c_str());
+  }
+};
+TextPaths paths("DRAFT.TXT");
+const char *draft=paths.text.c_str(),*temp=paths.temp.c_str(),*backup=paths.backup.c_str();
+void useText(const std::string& name){
+  paths=TextPaths(name);
+  draft=paths.text.c_str();temp=paths.temp.c_str();backup=paths.backup.c_str();
+}
+std::string openName(){return paths.text.substr(6);}
 const char* storageError="SD mount failed";
 bool crlf=false,bom=false;
 size_t recoveredSize=0;
 bool offerRecovery=false;
 
-// Move a file to the first free /DECK/RECnnn.TXT.
-bool archive(const char* from){
-  char path[24];
+// The first unused name such as REC001.TXT, or nothing after 999.
+std::string freeName(const char* prefix){
+  char name[16];
   for(int i=1;i<=999;i++){
-    snprintf(path,sizeof path,"/DECK/REC%03d.TXT",i);
-    if(!SD_MMC.exists(path))return SD_MMC.rename(from,path);
+    snprintf(name,sizeof name,"%s%03d.TXT",prefix,i);
+    if(!TextPaths(name).used())return name;
   }
-  return false;
+  return {};
+}
+bool archive(const char* from){
+  std::string name=freeName("REC");
+  return !name.empty()&&SD_MMC.rename(from,("/DECK/"+name).c_str());
 }
 
 // Identifies the last draft read from or written to the card. 0 means none.
@@ -89,22 +113,29 @@ bool mountCard(){
   return SD_MMC.exists("/DECK")||SD_MMC.mkdir("/DECK");
 }
 
-// NEW.TMP stays in place until the prompt is answered, so a restart asks again.
+// The interrupted copy stays in place until the prompt is answered, so a restart asks again.
 // Even a plausible UTF-8 file might be a partial write.
-bool loadDraft(){
+bool loadText(){
   known=0;
   offerRecovery=false;
-  if(!mountCard())return false;
   if(SD_MMC.exists(temp)){
     File f=SD_MMC.open(temp);
     recoveredSize=f?f.size():0;
     offerRecovery=true;
   }
   if(!SD_MMC.exists(draft)&&SD_MMC.exists(backup)&&!SD_MMC.rename(backup,draft))return false;
-  if(SD_MMC.exists(draft))return readText(draft)&&fingerprintFile(draft,known);
+  storageError="Cannot read draft";
+  // readText comes last because it replaces the text in the editor.
+  if(SD_MMC.exists(draft))return fingerprintFile(draft,known)&&readText(draft);
   crlf=bom=false;
   editor=Editor{};
   return true;
+}
+// Opens the last text. If this card does not have it, opens DRAFT.TXT.
+bool loadDraft(){
+  if(!mountCard())return false;
+  if(!paths.used())useText("DRAFT.TXT");
+  return loadText();
 }
 
 // Write and verify exactly the same immutable bytes, including newline style.

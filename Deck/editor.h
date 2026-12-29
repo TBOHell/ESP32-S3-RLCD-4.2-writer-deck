@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "utf8.h"
 struct Editor {
   std::string body;
@@ -31,6 +32,17 @@ struct Editor {
   bool insert(uint32_t cp){
     return utf8::printable(cp)&&replace(pos,pos,utf8::encode(cp));
   }
+  // The start of this paragraph, or the one before it. Down goes to the next one.
+  size_t paragraph(bool up)const{
+    if(!up){
+      size_t i=body.find('\n',pos);
+      return std::min(body.size(),body.find_first_not_of('\n',i));
+    }
+    size_t i=pos;
+    while(i&&body[i-1]=='\n')--i;
+    while(i&&body[i-1]!='\n')--i;
+    return i;
+  }
   bool key(int k,int m){
     limit=false;
     bool shift=m&0x22;
@@ -53,6 +65,7 @@ struct Editor {
     if(k==40)c='\n';
     if(k==43)c='\t';
     if(k==57)caps=!caps;
+    if(k==75||k==78)pos=paragraph(k==75);
     if(k==80&&pos)pos=utf8::previous(body,pos);
     if(k==79&&pos<body.size())pos=utf8::next(body,pos);
     if(k==42&&pos)return replace(utf8::previous(body,pos),pos,{});

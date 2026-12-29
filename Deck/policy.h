@@ -25,9 +25,9 @@ inline Command command(int key,int mods){
   if(!(mods&0x11))return Command::None;
   return key==22?Command::Save:key==20?Command::Sleep:Command::None;
 }
-// Backspace and the arrows repeat while held. Each has a bit; other keys have none.
+// Backspace, the arrows, Page Up and Page Down repeat while held. Each has a bit.
 inline uint8_t repeatBit(int key){
-  return key==42?1:key>=79&&key<=82?2<<(key-79):0;
+  return key==42?1:key==75?32:key==78?64:key>=79&&key<=82?2<<(key-79):0;
 }
 // Repeats the last such key until it is released or anything else happens.
 struct KeyRepeat{
@@ -38,7 +38,7 @@ struct KeyRepeat{
   bool due(uint8_t held,uint32_t now){
     if(!(held&repeatBit(key)))stop();
     if(!key||int32_t(now-next)<0)return false;
-    next=now+50; // From now, so a slow screen update never builds up a backlog.
+    next=now+(key==75||key==78?250:50); // From now, so a slow screen update never builds up a backlog.
     return true;
   }
 };

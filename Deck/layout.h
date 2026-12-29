@@ -66,6 +66,17 @@ struct Layout {
     if(begin&&row<visible)return top(s,pos,height);
     return row>visible?history[row%visible]:begin;
   }
+  // Keeps up to a third of the screen below the cursor, so a paragraph can be read.
+  size_t view(const std::string& s,size_t pos,int height){
+    size_t row=cachedTop(s,pos,height);
+    for(size_t end;(end=next(s,row))<=pos;)row=end;
+    for(int i=height/stride/3;i;i--){
+      size_t end=next(s,row);
+      if(end>s.size())break;
+      row=end;
+    }
+    return cachedTop(s,row,height);
+  }
   size_t top(const std::string& s,size_t pos,int height=232) const {
     size_t history[16]{},row=0;
     size_t visible=height/stride;

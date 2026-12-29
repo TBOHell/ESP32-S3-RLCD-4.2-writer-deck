@@ -80,18 +80,83 @@ void centered(int y,const uint8_t* font,const char* words){
 }
 void drawShortcuts(){
   static const char* const rows[][2]={
-    {"Esc","Settings, or back"},{"F1","This page"},
+    {"Esc","Settings, or back"},{"F1","This page"},{"F2","Your texts"},
     {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
+    {"Page Up, Down","Previous or next paragraph"},
     {"Right Alt   -  .","Em dash, ellipsis"},
     {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
     {"Right Alt   letter","Accent, as in caf\u00e9"}};
-  int y=60;
+  int y=52;
   screen->setFont(u8g2_font_helvR10_te);
   for(auto& row:rows){
     screen->drawUTF8(edge,y,row[0]);
     screen->drawUTF8(168,y,row[1]);
-    y+=25;
+    y+=24;
   }
+}
+// One line in the current font, cut off before limit. Returns where it ended.
+int line(int x,int y,int limit,utf8::Text words){
+  for(size_t i=0;i<words.size();){
+    uint32_t cp=utf8::take(words,i);
+    int w=cp<128?u8g2_GetGlyphWidth(screen->getU8g2(),cp):unicodeWidth(cp);
+    if(w<=0){
+      if(utf8::prop(cp)==utf8::Extend)continue;
+      cp=utf8::invalid;w=9;
+    }
+    if(x+w>limit)break;
+    if(x>=0)paintGlyph(x,y,{i,cp,w});
+    x+=w;
+  }
+  return x;
+}
+const char* textProblem=nullptr;
+void drawTexts(){
+  if(!listed)return; // The open text is being saved first.
+  int first=textRow/textRows*textRows;
+  for(int i=first;i<std::min(textCount,first+textRows);i++){
+    int y=50+21*(i-first);
+    if(i==textRow)screen->drawDisc(edge+3,y-5,3);
+    screen->setFont(u8g2_font_helvR10_te);
+    if(!i){screen->drawStr(edge+18,y,"New text");continue;}
+    TextFile& file=texts[i-1];
+    int x=line(edge+18,y,230,title(file.name));
+    screen->setFont(u8g2_font_helvR08_te);
+    line(std::max(170,x+16),y,400-edge,preview(file));
+  }
+  if(textProblem)text(264,u8g2_font_helvR10_te,textProblem);
+}
+Editor naming;
+std::string renaming; // The file that gets the name.
+void startNaming(const std::string& name){
+  renaming=name;
+  naming=Editor{};
+  if(!unnamed(name))naming.body=title(name);
+  naming.pos=naming.body.size();
+  textProblem=nullptr;
+  nameReturn=page;
+  page=NamePage;
+}
+// Returns whether the name or the cursor changed.
+bool nameKey(int k,int m){
+  if(k==40||k==43)return false;
+  Editor was=naming;
+  naming.key(k,m);
+  if(!nameAllowed(naming.body)||(naming.body.size()>60&&naming.body.size()>was.body.size()))naming=was;
+  if(naming.body!=was.body)textProblem=nullptr;
+  return naming.pos!=was.pos||naming.body!=was.body;
+}
+void drawName(){
+  text(96,u8g2_font_helvR14_te,"Name this text");
+  screen->setFont(u8g2_font_helvR12_te);
+  utf8::Text name=naming.body;
+  // Measure off the screen, then slide a long name so the cursor stays in view.
+  int caret=line(-20000,0,20000,name.substr(0,naming.pos))+20000;
+  int x=edge-std::max(0,caret-(396-2*edge));
+  line(x,140,400-edge,name);
+  screen->drawVLine(x+caret,127,16);
+  screen->drawHLine(edge,148,400-2*edge);
+  if(textProblem)text(178,u8g2_font_helvR10_te,textProblem);
+  else if(naming.body.empty()&&unnamed(renaming))text(178,u8g2_font_helvR10_te,("Leave it empty to keep "+title(renaming)+".").c_str());
 }
 void drawKeyboards(){
   int n=std::min<int>(6,prefs.getUChar("bonds",0));
@@ -114,7 +179,7 @@ void drawSettings(){
 }
 void drawDraft(int inset,int height){
   screen->setFont(fonts[settings[0]][settings[1]]);
-  size_t start=layout.cachedTop(editor.body,editor.pos,height);
+  size_t start=layout.view(editor.body,editor.pos,height);
   for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
     int y=inset+layout.stride*(line+1)-5,x=layout.margin;
     size_t end=layout.next(editor.body,start);
@@ -174,11 +239,17 @@ void drawSleep(){
   present();
 }
 void drawFooter(const char* alert){
-  char count[24];
+  char count[48];
   const char* status=alert;
   bool writing=mounted&&!page&&!offerRecovery;
   if(!status&&!keyboards)status=connection;
-  if(!status&&writing&&editor.body.empty())status="Esc  Settings";
+  if(!status&&writing&&editor.body.empty())status="Esc  Settings     F2  Texts";
+  if(!status&&page==NamePage)status="Enter  Keep name     Esc  Cancel";
+  if(!status&&page==TextsPage&&listed){
+    int n=snprintf(count,sizeof count,textRow?"Enter  Open     R  Rename":"Enter  Start");
+    if(textCount>textRows)snprintf(count+n,sizeof count-n,"     %d of %d",textRow+1,textCount);
+    status=count;
+  }
   if(!status&&writing&&settings[4]){
     snprintf(count,sizeof count,editor.words==1?"%d word":"%d words",editor.words);
     status=count;
@@ -215,6 +286,8 @@ void draw(){
   else if(page==1)drawSettings();
   else if(page==2)drawKeyboards();
   else if(page==3)drawShortcuts();
+  else if(page==TextsPage)drawTexts();
+  else if(page==NamePage)drawName();
   else if(!mounted)drawProblem();
   else if(offerRecovery)drawRecovery();
   else if(named)drawDraft(30,232);

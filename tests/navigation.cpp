@@ -41,6 +41,41 @@ int main() {
   assert(L.top(rows, 36) == 6);
   assert(L.top(rows, 40) == 9);
 
+  // Page Up and Page Down go to the start of a paragraph and skip blank lines.
+  Editor p;
+  p.body = "one\n\ntwo two\nthree\n\n";
+  const size_t two = 5, three = 13, end = p.body.size();
+  size_t down[] = {two, three, end, end}, up[] = {three, two, 0, 0};
+  for (size_t at : down) assert(!p.key(78, 0) && p.pos == at);
+  for (size_t at : up) assert(!p.key(75, 0) && p.pos == at);
+  p.pos = two + 4;
+  assert(!p.key(75, 0) && p.pos == two);
+  p.pos = 4;
+  assert(!p.key(75, 0) && p.pos == 0);
+  p.pos = 4;
+  assert(!p.key(78, 0) && p.pos == two);
+  p.body.clear();
+  p.pos = 0;
+  assert(!p.key(75, 0) && !p.key(78, 0) && p.pos == 0);
+
+  // The cursor is always on the screen, with rows below it when there are any.
+  Layout V = L;
+  std::string page;
+  for (int i = 0; i < 400; i++) page += i % 7 == 6 ? '\n' : 'a';
+  for (int height : {232, 254}) {
+    int visible = height / V.stride;
+    for (size_t pos = 0; pos <= page.size(); pos++) {
+      size_t row = V.view(page, pos, height);
+      assert(row <= pos);
+      int above = 0, below = 0;
+      size_t at = row;
+      for (size_t n; (n = V.next(page, at)) <= pos; at = n) above++;
+      for (size_t n; (n = V.next(page, at)) <= page.size(); at = n) below++;
+      assert(above < visible);
+      assert(visible - 1 - above >= std::min(below, visible / 3));
+    }
+  }
+
   Editor e;
   assert(!e.key(42, 0));
   assert(!e.key(76, 0));

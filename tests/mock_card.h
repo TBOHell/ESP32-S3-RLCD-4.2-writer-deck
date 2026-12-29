@@ -2,18 +2,31 @@
 #include <cassert>
 #include <cstring>
 #include <map>
+#include <strings.h>
 #include "../Deck/editor.h"
 Editor editor;
 #define FILE_WRITE true
-std::map<std::string,std::string> files;
+// Like FAT, names keep their capitals but are found without them.
+struct NoCase{bool operator()(const std::string& a,const std::string& b)const{return strcasecmp(a.c_str(),b.c_str())<0;}};
+typedef std::map<std::string,std::string,NoCase> Files;
+Files files;
+Files folders; // Only the names matter.
 bool shortWrite=false,corrupt=false;
 int failAt=0,step=0;
 bool fail(){return ++step==failAt;}
 struct File{
   std::string* bytes;
   size_t pos=0;
-  operator bool(){return bytes;}
-  bool isDirectory(){return false;}
+  bool directory=false;
+  std::string last{};
+  operator bool(){return bytes||directory;}
+  bool isDirectory(){return directory;}
+  std::string getNextFileName(bool* isDir){
+    auto f=files.upper_bound(last),d=folders.upper_bound(last);
+    if(f==files.end()&&d==folders.end())return "";
+    *isDir=f==files.end()||(d!=folders.end()&&NoCase()(d->first,f->first));
+    return last=*isDir?d->first:f->first;
+  }
   size_t size(){return bytes->size();}
   size_t write(const uint8_t* data,size_t n){
     if(fail())return 0;
@@ -37,14 +50,18 @@ struct Card{
   bool begin(const char*,bool,bool){return mounted=inserted;}
   void end(){mounted=false;}
   bool mkdir(const char*){return true;}
-  bool exists(const char* p){return files.count(p);}
+  bool exists(const char* p){return mounted&&(!strcasecmp(p,"/DECK")||files.count(p)||folders.count(p));}
   bool remove(const char* p){return !fail()&&files.erase(p);}
   bool rename(const char* a,const char* b){
-    if(!mounted||fail()||!exists(a)||exists(b))return false;
-    files[b]=files[a];return files.erase(a);
+    if(!mounted||fail()||!files.count(a)||(strcasecmp(a,b)&&exists(b)))return false;
+    std::string data=files[a];
+    files.erase(a);
+    files[b]=data;
+    return true;
   }
   File open(const char* p,bool write=false){
     if(!mounted||fail())return {nullptr};
+    if(!strcasecmp(p,"/DECK")||folders.count(p))return {nullptr,0,true};
     if(write)files[p].clear();
     return {exists(p)?&files[p]:nullptr};
   }

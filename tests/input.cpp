@@ -61,21 +61,22 @@ int main() {
   assert(repeatHeld==(repeatBit(42)|repeatBit(81)));
   report(zeros,8);
   assert(!repeatHeld);
-  // Only Backspace and the arrows repeat, each with its own bit.
+  // Only Backspace, the arrows, Page Up and Page Down repeat, each with its own bit.
   int bits=0,repeating=0;
   for(int k=0;k<256;k++)if(repeatBit(k)){assert(!(bits&repeatBit(k)));bits|=repeatBit(k);repeating++;}
-  assert(repeating==5);
+  assert(repeating==7);
   // It waits half a second, repeats without catching up, and stops on release.
-  for(int k:{42,79,80,81,82}){
+  for(int k:{42,75,78,79,80,81,82}){
     KeyRepeat r;
+    const uint32_t gap=k==75||k==78?250:50; // Slow enough to follow the paragraphs.
     uint8_t held=repeatBit(k);
     assert(!r.due(held,1000));
     r.start(k,UINT32_MAX-100);
-    assert(!r.due(held,398) && r.due(held,399) && !r.due(held,448) && r.due(held,449));
+    assert(!r.due(held,398) && r.due(held,399) && !r.due(held,398+gap) && r.due(held,399+gap));
     assert(r.due(held,5000) && !r.due(held,5001));
-    assert(!r.due(0x1f&~held,6000) && !r.due(held,7000)); // Another key does not keep it going.
+    assert(!r.due(0x7f&~held,6000) && !r.due(held,7000)); // Another key does not keep it going.
     r.start(4,8000);
-    assert(!r.due(0x1f,9000));
+    assert(!r.due(0x7f,9000));
   }
 
   // Battery boundary, invalid reset, hysteresis and smoothing.

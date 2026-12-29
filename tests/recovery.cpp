@@ -85,7 +85,7 @@ int main(){
   assert(!files.count(rec1));
 
   // A different card keeps its own files. A blank one just takes the draft.
-  auto swap=[&](std::map<std::string,std::string> card){
+  auto swap=[&](Files card){
     files={{draft,"mine"}};
     assert(loadDraft());
     files=card;

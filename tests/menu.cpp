@@ -55,6 +55,26 @@ int main(){
   assert(menuKey(42)&&page==3); assert(menuKey(58)&&page==1);
   assert(menuKey(41)&&page==0);
   assert(!menuKey(4));
-  assert(!menuKey(59)&&page==0); // F2 does nothing.
+
+  // F2 opens and closes the list of texts from anywhere. Enter waits for the list.
+  for(int from:{0,1,2,3}){
+    page=from;listed=true;
+    assert(menuKey(59)&&page==TextsPage&&!listed&&!chosen);
+  }
+  textCount=25;textRow=0;
+  assert(menuKey(40)&&!chosen);
+  listed=true;
+  assert(menuKey(82)&&textRow==0&&menuKey(81)&&textRow==1&&menuKey(78)&&textRow==11);
+  assert(menuKey(78)&&textRow==21&&menuKey(78)&&textRow==24&&menuKey(81)&&textRow==24);
+  assert(menuKey(75)&&textRow==14&&menuKey(58)&&page==3&&menuKey(41)&&page==TextsPage&&listed&&textRow==14);
+  assert(menuKey(40)&&chosen&&page==TextsPage);
+  assert(menuKey(59)&&page==0&&!chosen);
+  assert(menuKey(59)&&menuKey(41)&&page==0);
+  // Esc on the name screen goes back to where it was opened.
+  for(int from:{0,int(TextsPage)}){
+    page=NamePage;nameReturn=from;
+    assert(menuKey(81)&&page==NamePage&&menuKey(58)&&page==3&&menuKey(58)&&page==NamePage);
+    assert(menuKey(41)&&page==from);
+  }
   return 0;
 }

@@ -14,10 +14,11 @@ int main(){
   Editor e;
   Layout l;
   for(auto &w:l.width)w=1+rng()%20;
-  int actions[]={41,40,58,79,80,81,82};
+  textCount=37;
+  int actions[]={41,40,58,59,75,78,79,80,81,82};
   for(int i=0;i<100000;i++){
-    menuKey(actions[rng()%7]);
-    assert(page>=0&&page<=3&&selection>=0&&selection<9);
+    menuKey(actions[rng()%10]);
+    assert(page>=0&&page<=NamePage&&textRow>=0&&textRow<textCount&&selection>=0&&selection<9);
     for(int j=0;j<6;j++)assert(settings[j]<counts[j]);
     for(auto &b:packet)b=rng();
     packet[1]=0;
