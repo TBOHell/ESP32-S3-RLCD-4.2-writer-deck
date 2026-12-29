@@ -1,0 +1,48 @@
+# Writer Deck
+
+Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your board revision before flashing. The firmware uses the Waveshare ST7305 display driver and one-bit SDMMC on CLK 38, CMD 21 and D0 39.
+
+## First session
+
+1. Insert a backed-up FAT32 microSD card while powered off. The firmware never formats it. Reserve the DECK directory for this application.
+2. Power up and wait for Ready. Tap BOOT to scan for a BLE HID keyboard in pairing mode. If a passkey appears, type it on the keyboard and press Enter. Scanning tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
+3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
+4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and left/right arrows. The editor wraps at 48 columns without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
+5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or ten idle minutes puts the chip into deep sleep after saving. Press RESET to wake. The display and other board components can still draw power.
+
+The single document is /DECK/DRAFT.TXT, up to 65536 bytes of printable ASCII and LF newlines. Existing files outside that format block editing. The saved draft is read back from NEW.TMP before rotation. OLD.BAK holds the previous version. If the main file is missing on startup, the backup takes priority. An isolated NEW.TMP needs manual recovery. Copy all three files off the card before troubleshooting. FAT updates can still be interrupted by power loss.
+
+## Build
+
+Install Arduino CLI and run from this directory.
+
+```sh
+url=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index --additional-urls "$url"
+arduino-cli core install esp32:esp32@3.3.5 --additional-urls "$url"
+arduino-cli lib install NimBLE-Arduino@2.6.1 U8g2@2.36.19
+./build.sh
+```
+
+Uploading replaces installed firmware. Back up the factory image first. With the board in programming mode and the correct serial port selected, run
+
+```sh
+arduino-cli upload -b esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=huge_app,PSRAM=opi --input-dir build -p /dev/ttyACM0 Deck
+```
+
+Run native editor and mock card tests with a C++17 compiler.
+
+```sh
+for test in editor storage; do
+  c++ -std=c++17 tests/$test.cpp -o /tmp/$test-test && /tmp/$test-test || exit 1
+done
+```
+
+## Hardware verification still needed
+
+Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No battery runtime or latency measurements yet.
+
+## Vendored drivers
+
+- [Waveshare ST7305 U8g2](https://github.com/waveshareteam/ESP32-S3-RLCD-4.2/tree/f7ba4c49773d4a285491916a797783b82cb8ef6f/examples/arduino/examples/10_U8G2_Test) under WAVESHARE-LICENSE
+- [Espressif USB HID host](https://github.com/espressif/esp-usb/tree/0a9b6faa043c1112df9ae6ef72c7234c3ff9f932/host/class/hid/usb_host_hid) under ESP-USB-LICENSE
