@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 inline bool sleepReady(bool requested,bool unsaved,bool queued,bool held){
   return requested&&!unsaved&&!queued&&!held;
 }
@@ -18,3 +19,15 @@ inline Press rightButton(uint32_t held,bool keyboard){
   if(keyboard)return Press::Sleep;
   return held>=900?Press::Usb:Press::Bluetooth;
 }
+// Holding Backspace keeps erasing until it is released or anything else happens.
+struct EraseRepeat{
+  bool active=false;
+  uint32_t next=0;
+  void start(uint32_t now){active=true;next=now+500;}
+  bool due(bool held,uint32_t now){
+    active&=held;
+    if(!active||int32_t(now-next)<0)return false;
+    next=now+50; // From now, so a slow screen update never builds up a backlog.
+    return true;
+  }
+};

@@ -24,6 +24,7 @@ void usbEvent(hid_host_device_handle_t d,hid_host_interface_event_t e,void*){
     --keyboards;
     connection="USB disconnected";
     memset(lastKeys,0,6);
+    eraseHeld=false;
   }else if(e==HID_HOST_INTERFACE_EVENT_INPUT_REPORT){
     uint8_t b[64];size_t n;
     if(!hid_host_device_get_raw_input_report_data(d,b,sizeof b,&n))report(b,n);
@@ -163,6 +164,7 @@ void bleTask(void*){
       auto svc=client->getService("1812");
       bool ready=false;
       memset(lastKeys,0,6);
+      eraseHeld=false;
       if(svc)ready=listen(svc);
       if(ready){
         rememberBonds(client->getConnInfo().getIdAddress().toString().c_str(),dev->getName().c_str());
@@ -173,6 +175,7 @@ void bleTask(void*){
         connection="BLE keyboard";
         while(client->isConnected())delay(250);
         --keyboards;
+        eraseHeld=false;
       }else{
         client->disconnect();
         connection="Keyboard unsupported";

@@ -128,11 +128,13 @@ void loop(){
       refresh=true;
     }
   }
+  static EraseRepeat erase;
   Key k;
   for(int batch=0;batch<32&&xQueueReceive(keys,&k,0);batch++){
     sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
+    erase.active=false;
     if(dropped&&k.code==41){dropped=false;continue;}
     if(menuKey(k.code)||!mounted)continue;
     if(offerRecovery){
@@ -157,8 +159,18 @@ void loop(){
     }else if(editor.key(k.code,k.mods)){
       layout.invalidate(editor.changeAt);
       saves.edit(now);
+      if(k.code==42)erase.start(now);
     }
     refresh=true;
+  }
+  if(page||sleepNow||sleepPending)erase.active=false;
+  if(erase.due(eraseHeld&&keyboards>0,now)){
+    if(editor.key(42,0)){
+      layout.invalidate(editor.changeAt);
+      saves.edit(now);
+      activity=now;
+      refresh=true;
+    }else erase.active=false;
   }
   sleepPending|=sleepNow;
   bool resting=sleepPending||powerState.stop||now-activity>=minutes[settings[5]]*60000UL;

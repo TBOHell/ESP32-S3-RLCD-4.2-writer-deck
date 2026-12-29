@@ -46,6 +46,22 @@ int main() {
   report(full,8);
   assert(keys==14);
 
+  // Backspace counts as held until a report without it arrives.
+  uint8_t back[8]={0,0,42,0,0,0,0,0};
+  report(back,8);
+  assert(eraseHeld);
+  report(badKey,8);
+  assert(eraseHeld);
+  report(zeros,8);
+  assert(!eraseHeld);
+  // It waits half a second, repeats without catching up, and stops on release.
+  EraseRepeat r;
+  assert(!r.due(true,1000));
+  r.start(UINT32_MAX-100);
+  assert(!r.due(true,398) && r.due(true,399) && !r.due(true,448) && r.due(true,449));
+  assert(r.due(true,5000) && !r.due(true,5001));
+  assert(!r.due(false,6000) && !r.due(true,7000));
+
   // Battery boundary, invalid reset, hysteresis and smoothing.
   batteryMV=0;bars=-1;adc=833;
   assert(!readBattery());
