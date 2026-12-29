@@ -13,46 +13,17 @@ Editor editor;
 bool mounted=false,dirty=false,failed=false,selected=false;
 uint32_t activity,changed,attempt;
 
-void draw(){
-  screen->clearBuffer();
-  screen->setFont(u8g2_font_8x13_tf);
-  const char* state=!mounted?"SD/file error":failed?"SAVE FAILED":dirty?"Unsaved":"Ready";
-  screen->drawStr(6,14,state);
-  screen->drawStr(140,14,connection);
-  screen->drawHLine(5,20,390);
-  // Keep the last 15 visual row offsets up to the cursor.
-  size_t rows[15]={},row=0,start=0;
-  for(size_t i=0;i<editor.pos;i++){
-    if(editor.body[i]=='\n'||i-start==47){
-      start=i+1;
-      rows[++row%15]=start;
-    }
-  }
-  size_t index=rows[row<15?0:(row+1)%15];
-  bool finished=false;
-  for(int y=37;y<=261&&!finished;y+=16){
-    for(int x=7;x<391;x+=8){
-      if(index==editor.pos)screen->drawVLine(x-1,y-11,14);
-      if(index==editor.body.size()){finished=true;break;}
-      char c=editor.body[index++];
-      if(c=='\n')break;
-      screen->drawGlyph(x,y,c);
-    }
-  }
-  screen->drawHLine(5,275,390);
-  char status[64];
-  if(passkey)snprintf(status,sizeof status,"Type %06lu on keyboard + Enter",(unsigned long)passkey);
-  else snprintf(status,sizeof status,"%s",dropped?"Input overflow - check text":!mounted?"Check FAT32 card and DRAFT.TXT, then reset":
-    editor.body.size()==65536?"Full - 64 KiB limit":"DRAFT.TXT     Ctrl+S save    Ctrl+Q sleep");
-  screen->drawStr(6,292,status);
-  screen->sendBuffer();
-}
+#include "battery.h"
+#include "ui.h"
 void setup(){
   diagnostics.begin(115200);
   pinMode(0,INPUT_PULLUP);
   keys=xQueueCreate(128,sizeof(Key));
   lcd.begin(0,U8G2_R1);
   screen=lcd.getU8g2();
+  initUI();
+  analogSetPinAttenuation(4,ADC_11db);
+  readBattery();
   mounted=loadDraft();
   activity=millis();
   draw();
@@ -63,18 +34,24 @@ void loop(){
   static uint32_t pin=0;
   bool refresh=false,save=false,sleepNow=false;
   uint32_t now=millis();
+  static uint32_t lastSample=0;
+  if(now-lastSample>=5000){lastSample=now;refresh=readBattery();}
   if(!selected){
+    static int mode=prefs.getUChar("mode",0);
     if(diagnostics.available() && diagnostics.read()=='?'){
-      diagnostics.printf("Writer Deck | display init complete | draft %s | PSRAM %u bytes\n",
-                         mounted?"ready":"unavailable",ESP.getPsramSize());
+      mode=0;
+      diagnostics.printf("Writer Deck | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
+                         mounted?"ready":storageError,ESP.getPsramSize(),batteryMV);
     }
     if(!digitalRead(0)){if(!down)down=now;}
-    else if(down){
-      if(now-down>40){
+    else if(down||(mode&&now-activity>=6000)){
+      if(!down||now-down>40){
+        int choice=down?(now-down>=900?2:1):mode;
+        if(choice!=mode)prefs.putUChar("mode",choice);
         selected=true;
         diagnostics.end();
         activity=now;
-        xTaskCreate(now-down>=900?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr);
+        xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr);
       }
       down=0;
     }
@@ -82,7 +59,12 @@ void loop(){
   Key k;
   while(xQueueReceive(keys,&k,0)){
     activity=now;
-    if(!mounted)continue;
+    refresh=true;
+    if(menuKey(k.code)||!mounted)continue;
+    if(k.code==81||k.code==82){
+      editor.pos=layout.vertical(editor.body,editor.pos,k.code==82);
+      continue;
+    }
     if(k.mods&0x11){
       save|=k.code==22;
       sleepNow|=k.code==20;
@@ -92,7 +74,7 @@ void loop(){
     }
     refresh=true;
   }
-  sleepNow|=now-activity>=600000;
+  sleepNow|=now-activity>=minutes[settings[5]]*60000UL;
   if(dirty&&(save||sleepNow||now-changed>=1200||now-firstChange>=10000)
      &&(!failed||save||now-attempt>=5000)){
     attempt=now;

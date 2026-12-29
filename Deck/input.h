@@ -1,5 +1,6 @@
 #pragma once
 #include <NimBLEDevice.h>
+#include <Preferences.h>
 #include "usb/hid_host.h"
 struct Key {uint8_t code,mods;};
 QueueHandle_t keys;
@@ -51,10 +52,26 @@ class Pairing:public NimBLEClientCallbacks{
     passkey=pin;return pin;
   }
 } pairing;
+void rememberBonds(String current="",String name=""){
+  Preferences db;
+  db.begin("writer",false);
+  int count=min(6,NimBLEDevice::getNumBonds());
+  for(int i=0;i<count;i++){
+    String addr=NimBLEDevice::getBondedAddress(i).toString().c_str();
+    String id=addr;
+    id.replace(":","");
+    if(addr==current && name.length())db.putString(id.c_str(),name.substring(0,16));
+    String label=db.getString(id.c_str(),"Keyboard");
+    db.putString(("peer"+String(i)).c_str(),label+"    "+addr);
+  }
+  db.putUChar("bonds",count);
+  db.end();
+}
 void bleTask(void*){
   NimBLEDevice::init("Writer Deck");
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
   NimBLEDevice::setSecurityAuth(true,true,true);
+  rememberBonds();
   auto scan=NimBLEDevice::getScan();
   scan->setActiveScan(true);
   auto client=NimBLEDevice::createClient();
@@ -83,6 +100,7 @@ void bleTask(void*){
             ready=ch->subscribe(true,notify)||ready;
       }
       if(ready){
+        rememberBonds(client->getConnInfo().getIdAddress().toString().c_str(),dev->getName().c_str());
         connection="BLE keyboard";
         while(client->isConnected())delay(250);
       }else client->disconnect();

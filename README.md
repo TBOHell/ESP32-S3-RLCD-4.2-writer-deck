@@ -7,10 +7,22 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 1. Insert a backed-up FAT32 microSD card while powered off. The firmware never formats it. Reserve the DECK directory for this application.
 2. Power up and wait for Ready. Tap BOOT to scan for a BLE HID keyboard in pairing mode. If a passkey appears, type it on the keyboard and press Enter. Scanning tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
 3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
-4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and left/right arrows. The editor wraps at 48 columns without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
-5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or ten idle minutes puts the chip into deep sleep after saving. Press RESET to wake. The display and other board components can still draw power.
+4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
+5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press RESET to wake. The display and other board components can still draw power.
 
 The single document is /DECK/DRAFT.TXT, up to 65536 bytes of printable ASCII and LF newlines. Existing files outside that format block editing. The saved draft is read back from NEW.TMP before rotation. OLD.BAK holds the previous version. If the main file is missing on startup, the backup takes priority. An isolated NEW.TMP needs manual recovery. Copy all three files off the card before troubleshooting. FAT updates can still be interrupted by power loss.
+
+## Keyboard controls
+
+The first connection uses BOOT. Later boots reuse your last mode after six seconds. Tap or hold BOOT during that window to override it. A serial status query during startup pauses automatic selection for that boot.
+
+Press Esc to open Settings. Up and Down select a row. Left and Right cycle options, and Enter advances or opens the selected row. Esc goes back. Preferences persist in internal flash, separate from the plain text.
+
+- Choose New Century Schoolbook (serif) or Helvetica (sans serif), three sizes, two line spacings and two margins. A sample updates as you change the settings.
+- Show or hide the live word count and choose 5, 10 or 30 minutes before sleep.
+- Open Bluetooth keyboards to view up to six saved device addresses with advertised names when available. This is a read-only snapshot of bonds refreshed on BLE startup and connection. Other bonded HID devices may appear.
+
+Settings remain available if the SD card fails. Editing is disabled until a usable card and draft are detected at startup.
 
 ## Build
 
@@ -33,7 +45,7 @@ arduino-cli upload -b esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=huge_app
 Run native editor and mock card tests with a C++17 compiler.
 
 ```sh
-for test in editor storage; do
+for test in editor storage layout; do
   c++ -std=c++17 tests/$test.cpp -o /tmp/$test-test && /tmp/$test-test || exit 1
 done
 ```
@@ -48,3 +60,11 @@ Check display orientation, SD round trips after reset, pairing and reconnection,
 
 - [Waveshare ST7305 U8g2](https://github.com/waveshareteam/ESP32-S3-RLCD-4.2/tree/f7ba4c49773d4a285491916a797783b82cb8ef6f/examples/arduino/examples/10_U8G2_Test) under WAVESHARE-LICENSE
 - [Espressif USB HID host](https://github.com/espressif/esp-usb/tree/0a9b6faa043c1112df9ae6ef72c7234c3ff9f932/host/class/hid/usb_host_hid) under ESP-USB-LICENSE
+
+## Battery gauge and runtime
+
+For a single conventional 4.2 V full-charge Li-ion cell, GPIO4 senses one third of battery voltage. The firmware uses calibrated millivolts, rejects the highest and lowest five of 21 readings and smooths the result every five seconds. The four voltage thresholds are 3.45, 3.65, 3.82 and 4.00 V with 25 mV hysteresis. An exclamation mark means low voltage. A question mark means the reading is outside the expected range. USB charging can raise voltage and heavy loads can depress it. This gauge cannot measure remaining capacity or detect charging reliably.
+
+For planning only, assume a 3,000 mAh cell with 90% usable capacity, 65–100 mA cell current with a connected BLE keyboard, or 60–90 mA for the USB host board alone. These assumptions are informed by [Espressif's chip current tables](https://documentation.espressif.com/esp32_s3_datasheet_en.pdf#page=67). Board current has not been measured. Estimated continuous writing time is 27–42 hours for BLE or 30–45 hours with an independently powered USB keyboard. For a future shared-cell 5 V supply at 85% efficiency, add keyboard mA times 5 / (3.7 × 0.85) to board current. A 20 mA keyboard gives 22–29 hours, a 100 mA keyboard about 11–12 hours. Scale by actual cell mAh divided by 3,000. Sleep and scanning require separate measurements.
+
+See the [Waveshare battery example](https://github.com/waveshareteam/ESP32-S3-RLCD-4.2/tree/main/examples/arduino/examples/03_ADC_Test) and [schematic](https://files.waveshare.com/wiki/ESP32-S3-RLCD-4.2/ESP32-S3-RLCD-4.2-schematic.pdf).
