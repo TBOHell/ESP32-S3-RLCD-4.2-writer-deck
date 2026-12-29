@@ -1,5 +1,13 @@
 # Writer Deck enclosure draft
 
+## FreeCAD workflow for future revisions
+
+Follow the Rotary Lap V5 workflow. Work in the existing FreeCAD window and check the document path and unsaved edits before changing anything. Keep one working FCStd file in place. Use a Master Dimensions spreadsheet with editable green cells in column B, expressions for dependent geometry, native Assembly joints and an integrated exploded view. Save, reopen and verify the joints and exploded view.
+
+## Current macro draft
+
+The draft still contains two static solids. It has not yet been converted to the V5 workflow. Avoid running the generator over an edited file.
+
 Open [WriterDeck-draft.FCStd](WriterDeck-draft.FCStd) in FreeCAD. The two parts are laid out separately. Reset Faceplate Placement to identity to see the assembled fit. [Deck.FCMacro](Deck.FCMacro) regenerates the file beside the macro, replacing the draft. Save manual edits under another name first. The older shell.py contains exploratory mesh helpers.
 
 The rear shell replaces the stock rear acrylic. Insert the module from the front and drive four M2.5 screws from the rear into the existing spacers. The 100 × 77 × 30.8 mm assembly includes a 2 mm faceplate. Its tabs locate it only. Retention is undecided.
