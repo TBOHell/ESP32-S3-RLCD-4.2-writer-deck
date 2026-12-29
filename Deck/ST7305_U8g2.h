@@ -21,9 +21,7 @@ private:
 
   static void _onFrame(void *arg);
   void _show();
-  void _cmd(uint8_t cmd);
-  void _data(const uint8_t *data, size_t len);
-  void _cmd_data(uint8_t cmd, const uint8_t *data, size_t len);
+  void _cmd_data(uint8_t cmd, const uint8_t *data = nullptr, size_t len = 0);
 
   static uint8_t u8x8_d_st7305_custom(u8x8_t *u8x8, uint8_t msg, uint8_t arg_int, void *arg_ptr);
   static uint8_t u8x8_byte_custom(u8x8_t *u8x8, uint8_t msg, uint8_t arg_int, void *arg_ptr);
@@ -39,6 +37,8 @@ public:
   void begin(uint8_t tile_buf_height = 0, const u8g2_cb_t *rotation = U8G2_R0);
   void reset();
   void fullInit();
+  // For deep sleep. Starting up again wakes the panel.
+  void rest(bool keepPicture);
 
   U8G2 *getU8g2()
   {

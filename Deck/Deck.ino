@@ -74,6 +74,8 @@ void loop(){
   static bool wasPairing=false;
   bool refresh=false,save=false,sleepNow=false,sleepTap=false;
   uint32_t now=millis();
+  // Full speed to write and draw, slow while waiting for the next key.
+  setCpuFrequencyMhz(uxQueueMessagesWaiting(keys)||now-activity<3000?240:80);
   static uint32_t lastSample=0;
   bool ok;
   if(saves.busy&&xQueueReceive(resultQueue,&ok,0)){
@@ -112,6 +114,7 @@ void loop(){
     diagnostics.printf("Screen: pass every %lu us | last send %lu us, longest %lu us | %lu without signal\n",
                        (unsigned long)lcd.framePeriod,(unsigned long)lcd.sendTime,
                        (unsigned long)lcd.longestSend,(unsigned long)lcd.missedFrames);
+    diagnostics.printf("Processor: %lu MHz\n",(unsigned long)getCpuFrequencyMhz());
   }
   if(!selected&&cmd=='T')testUnicode();
   if(!selected&&cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();
@@ -308,6 +311,7 @@ void loop(){
       return;
     }
     if(mounted)SD_MMC.end();
+    lcd.rest(powerState.stop);
     esp_deep_sleep_start();
   }
   if(refresh||previous!=connection||pin!=passkey||wasPairing!=pairing){

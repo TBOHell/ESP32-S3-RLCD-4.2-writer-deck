@@ -47,32 +47,19 @@ ST7305_U8g2::~ST7305_U8g2()
   }
 }
 
-void ST7305_U8g2::_cmd(uint8_t cmd)
-{
-  digitalWrite(_dc, LOW);
-  digitalWrite(_cs, LOW);
-  _spi->transfer(cmd);
-  digitalWrite(_cs, HIGH);
-}
-
-void ST7305_U8g2::_data(const uint8_t *data, size_t len)
-{
-  digitalWrite(_dc, HIGH);
-  digitalWrite(_cs, LOW);
-  _spi->transferBytes((uint8_t *)data, nullptr, len);
-  digitalWrite(_cs, HIGH);
-}
-
+// Holds the bus only while sending. Changing the processor speed waits for it.
 void ST7305_U8g2::_cmd_data(uint8_t cmd, const uint8_t *data, size_t len)
 {
+  _spi->beginTransaction(SPISettings(SPI_CLK, MSBFIRST, SPI_MODE0));
   digitalWrite(_dc, LOW);
   digitalWrite(_cs, LOW);
   _spi->transfer(cmd);
   if (len > 0) {
     digitalWrite(_dc, HIGH);
-    _spi->transferBytes((uint8_t *)data, nullptr, len);
+    _spi->transferBytes(data, nullptr, len);
   }
   digitalWrite(_cs, HIGH);
+  _spi->endTransaction();
 }
 
 void IRAM_ATTR ST7305_U8g2::_onFrame(void *arg)
@@ -111,6 +98,13 @@ void ST7305_U8g2::_show()
     longestSend = sendTime;
   }
   _frame.sent();
+}
+
+void ST7305_U8g2::rest(bool keepPicture)
+{
+  delay(40); // Let the panel show the last picture.
+  _cmd_data(keepPicture ? 0x39 : 0x10); // One pass a second, or fully off.
+  delay(100);
 }
 
 void ST7305_U8g2::reset()
@@ -185,7 +179,6 @@ void ST7305_U8g2::begin(uint8_t tile_buf_height, const u8g2_cb_t *rotation)
   digitalWrite(_rst, HIGH);
 
   _spi->begin(_sck, -1, _mosi, -1);
-  _spi->beginTransaction(SPISettings(SPI_CLK, MSBFIRST, SPI_MODE0));
 
   u8g2_t *u = u8g2_wrapper.getU8g2();
   u8x8_Setup(u8g2_GetU8x8(u), u8x8_d_st7305_custom, u8x8_dummy_cb, u8x8_byte_custom, u8x8_dummy_cb);
@@ -219,7 +212,7 @@ void ST7305_U8g2::fullInit()
   const uint8_t c2[] = {0x19, 0x19, 0x19, 0x19};
   const uint8_t c4[] = {0x4B, 0x4B, 0x4B, 0x4B};
   const uint8_t d8[] = {0x80, 0xE9};
-  const uint8_t b2[] = {0x02};
+  const uint8_t b2[] = {0x12}; // 51 passes a second, or one in low-power mode.
   const uint8_t b3[] = {0xE5, 0xF6, 0x05, 0x46, 0x77, 0x77, 0x77, 0x77, 0x76, 0x45};
   const uint8_t b4[] = {0x05, 0x46, 0x77, 0x77, 0x77, 0x77, 0x76, 0x45};
   const uint8_t g_timing[] = {0x32, 0x03, 0x1F};
@@ -249,18 +242,18 @@ void ST7305_U8g2::fullInit()
   _cmd_data(0x62, g_timing, sizeof(g_timing));
   _cmd_data(0xB7, b7, sizeof(b7));
   _cmd_data(0xB0, b0, sizeof(b0));
-  _cmd(0x11);
+  _cmd_data(0x11);
   delay(120);
   _cmd_data(0xC9, c9, sizeof(c9));
   _cmd_data(0x36, m36, sizeof(m36));
   _cmd_data(0x3A, m3a, sizeof(m3a));
   _cmd_data(0xB9, b9, sizeof(b9));
   _cmd_data(0xB8, b8, sizeof(b8));
-  _cmd(0x21);
+  _cmd_data(0x21);
   _cmd_data(0x2A, win_a, sizeof(win_a));
   _cmd_data(0x2B, win_b, sizeof(win_b));
   _cmd_data(0x35, m35, sizeof(m35));
   _cmd_data(0xD0, d0, sizeof(d0));
-  _cmd(0x38);
-  _cmd(0x29);
+  _cmd_data(0x38);
+  _cmd_data(0x29);
 }
