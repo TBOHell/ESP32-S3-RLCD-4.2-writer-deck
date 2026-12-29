@@ -24,6 +24,16 @@ int main() {
   assert(L.vertical(w, 2, true) == 2);
   assert(L.vertical(w, 8, false) == 8);
 
+  // Up and Down keep their column across a blank line, and at both ends.
+  std::string gap = "ab\n\ncd";
+  int column = -1;
+  assert(L.vertical(gap, 2, false, &column) == 3);
+  assert(L.vertical(gap, 3, false, &column) == 6);
+  assert(L.vertical(gap, 6, false, &column) == 6);
+  assert(L.vertical(gap, 6, true, &column) == 3);
+  assert(L.vertical(gap, 3, true, &column) == 2 && column == 200);
+  assert(L.vertical(gap, 3, false) == 4);
+
   std::string rows(40, 'a');
   assert(L.top(rows, 0) == 0);
   assert(L.top(rows, 10) == 0);

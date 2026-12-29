@@ -126,13 +126,27 @@ void loop(){
       refresh=true;
     }
   }
-  static EraseRepeat erase;
+  static KeyRepeat repeat;
+  static int column=-1; // Where Up and Down aim, in pixels.
+  auto edit=[&](int code,int mods){
+    size_t was=editor.pos;
+    if(code==81||code==82){
+      screen->setFont(fonts[settings[0]][settings[1]]);
+      editor.pos=layout.vertical(editor.body,was,code==82,&column);
+      return editor.pos!=was;
+    }
+    column=-1;
+    if(!editor.key(code,mods))return editor.pos!=was;
+    layout.invalidate(editor.changeAt);
+    saves.edit(now);
+    return true;
+  };
   Key k;
   for(int batch=0;batch<32&&xQueueReceive(keys,&k,0);batch++){
     sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
-    erase.active=false;
+    repeat.stop();
     if(dropped&&k.code==41){dropped=false;continue;}
     if(menuKey(k.code)||!mounted)continue;
     if(offerRecovery){
@@ -146,29 +160,19 @@ void loop(){
       }
       continue;
     }
-    if(k.code==81||k.code==82){
-      screen->setFont(fonts[settings[0]][settings[1]]);
-      editor.pos=layout.vertical(editor.body,editor.pos,k.code==82);
-      continue;
-    }
-    if(k.mods&0x11){
+    bool vertical=k.code==81||k.code==82;
+    if(k.mods&0x11&&!vertical){
       save|=k.code==22;
       sleepNow|=k.code==20;
-    }else if(editor.key(k.code,k.mods)){
-      layout.invalidate(editor.changeAt);
-      saves.edit(now);
-      if(k.code==42)erase.start(now);
-    }
-    refresh=true;
+    }else if(edit(k.code,k.mods))repeat.start(k.code,now);
   }
-  if(page||sleepNow||sleepPending)erase.active=false;
-  if(erase.due(eraseHeld&&keyboards>0,now)){
-    if(editor.key(42,0)){
-      layout.invalidate(editor.changeAt);
-      saves.edit(now);
+  if(page||sleepNow||sleepPending)repeat.stop();
+  if(page)column=-1; // The typeface may change.
+  if(repeat.due(keyboards>0?repeatHeld.load():0,now)){
+    if(edit(repeat.key,0)){
       activity=now;
       refresh=true;
-    }else erase.active=false;
+    }else repeat.stop();
   }
   sleepPending|=sleepNow;
   bool resting=sleepPending||powerState.stop||now-activity>=minutes[settings[5]]*60000UL;

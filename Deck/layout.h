@@ -71,12 +71,14 @@ struct Layout {
     for(size_t i=0;i<=pos;i=next(s,i))history[row++%visible]=i;
     return row>visible?history[row%visible]:0;
   }
-  size_t vertical(const std::string& s,size_t pos,bool up) const {
+  size_t vertical(const std::string& s,size_t pos,bool up,int* column=nullptr) const {
     size_t start=near(pos),prev=start,end=next(s,start);
     while(end<=pos){prev=start;start=end;end=next(s,start);}
     if((up&&!start)||(!up&&end>s.size()))return pos;
     int x=0;
     for(size_t i=start;i<pos;){auto g=glyph(s,i);x+=g.pixels;i=g.end;}
+    // Keep the column when passing through shorter lines.
+    if(column){if(*column<0)*column=x;else x=*column;}
     size_t dest=up?prev:end,limit=next(s,dest)-1;
     while(dest<limit){
       auto g=glyph(s,dest);

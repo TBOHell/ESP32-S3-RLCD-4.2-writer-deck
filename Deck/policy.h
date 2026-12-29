@@ -19,14 +19,19 @@ inline Press rightButton(uint32_t held,bool keyboard){
   if(keyboard)return Press::Sleep;
   return held>=900?Press::Usb:Press::Bluetooth;
 }
-// Holding Backspace keeps erasing until it is released or anything else happens.
-struct EraseRepeat{
-  bool active=false;
+// Backspace and the arrows repeat while held. Each has a bit; other keys have none.
+inline uint8_t repeatBit(int key){
+  return key==42?1:key>=79&&key<=82?2<<(key-79):0;
+}
+// Repeats the last such key until it is released or anything else happens.
+struct KeyRepeat{
+  int key=0;
   uint32_t next=0;
-  void start(uint32_t now){active=true;next=now+500;}
-  bool due(bool held,uint32_t now){
-    active&=held;
-    if(!active||int32_t(now-next)<0)return false;
+  void start(int k,uint32_t now){key=repeatBit(k)?k:0;next=now+500;}
+  void stop(){key=0;}
+  bool due(uint8_t held,uint32_t now){
+    if(!(held&repeatBit(key)))stop();
+    if(!key||int32_t(now-next)<0)return false;
     next=now+50; // From now, so a slow screen update never builds up a backlog.
     return true;
   }

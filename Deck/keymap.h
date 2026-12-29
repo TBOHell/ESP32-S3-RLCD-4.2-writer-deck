@@ -94,12 +94,12 @@ struct Keymap{
     if(!known)return;
     memcpy(last->keys,next,32);
     uint8_t mods=0;
-    bool erase=false;
+    uint8_t down=0;
     for(auto& h:held){
       mods|=h.keys[28]; // Modifiers may arrive in a report of their own.
-      erase|=h.keys[42/8]>>(42%8)&1;
+      for(int k:{42,79,80,81,82})if(h.keys[k/8]>>(k%8)&1)down|=repeatBit(k);
     }
-    eraseHeld=erase;
+    repeatHeld=down;
     for(int i=0;i<fresh;i++){
       Key key{order[i],mods};
       if(!xQueueSend(keys,&key,0))dropped=true;

@@ -23,16 +23,23 @@ int main(){
   m.report(1,ab,7);
   assert(keys==2&&lastSent.code==5);
   uint8_t back[7]={0,42,0,0,0,0,0};
-  assert(!eraseHeld);
+  assert(!repeatHeld);
   m.report(1,back,7);
-  assert(eraseHeld&&lastSent.code==42);
+  assert(repeatHeld==repeatBit(42)&&lastSent.code==42);
   uint8_t other[13]{};
   other[1]=1;
   m.report(3,other,13); // Another report does not release it.
-  assert(eraseHeld);
+  assert(repeatHeld==repeatBit(42));
   m.report(3,none,13);
   m.report(1,none,7);
-  assert(!eraseHeld);
+  assert(!repeatHeld);
+  for(int k=79;k<=82;k++){
+    uint8_t arrow[7]={0,uint8_t(k),0,0,0,0,0};
+    m.report(1,arrow,7);
+    assert(repeatHeld==repeatBit(k));
+  }
+  m.report(1,none,7);
+  assert(!repeatHeld);
   keys=1;m.report(1,ab,7);keys=2; // Back to A and B held.
   uint8_t over[7]={0,1,1,1,1,1,1};
   m.report(1,over,7);

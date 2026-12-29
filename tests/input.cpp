@@ -49,18 +49,30 @@ int main() {
   // Backspace counts as held until a report without it arrives.
   uint8_t back[8]={0,0,42,0,0,0,0,0};
   report(back,8);
-  assert(eraseHeld);
+  assert(repeatHeld==repeatBit(42));
   report(badKey,8);
-  assert(eraseHeld);
+  assert(repeatHeld==repeatBit(42));
+  back[3]=81;
+  report(back,8);
+  assert(repeatHeld==(repeatBit(42)|repeatBit(81)));
   report(zeros,8);
-  assert(!eraseHeld);
+  assert(!repeatHeld);
+  // Only Backspace and the arrows repeat, each with its own bit.
+  int bits=0,repeating=0;
+  for(int k=0;k<256;k++)if(repeatBit(k)){assert(!(bits&repeatBit(k)));bits|=repeatBit(k);repeating++;}
+  assert(repeating==5);
   // It waits half a second, repeats without catching up, and stops on release.
-  EraseRepeat r;
-  assert(!r.due(true,1000));
-  r.start(UINT32_MAX-100);
-  assert(!r.due(true,398) && r.due(true,399) && !r.due(true,448) && r.due(true,449));
-  assert(r.due(true,5000) && !r.due(true,5001));
-  assert(!r.due(false,6000) && !r.due(true,7000));
+  for(int k:{42,79,80,81,82}){
+    KeyRepeat r;
+    uint8_t held=repeatBit(k);
+    assert(!r.due(held,1000));
+    r.start(k,UINT32_MAX-100);
+    assert(!r.due(held,398) && r.due(held,399) && !r.due(held,448) && r.due(held,449));
+    assert(r.due(held,5000) && !r.due(held,5001));
+    assert(!r.due(0x1f&~held,6000) && !r.due(held,7000)); // Another key does not keep it going.
+    r.start(4,8000);
+    assert(!r.due(0x1f,9000));
+  }
 
   // Battery boundary, invalid reset, hysteresis and smoothing.
   batteryMV=0;bars=-1;adc=833;
