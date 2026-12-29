@@ -16,13 +16,15 @@ The single document is /DECK/DRAFT.TXT, up to 65536 bytes of printable ASCII and
 
 Facing the screen with USB on your right, the three arrows line up with the button centers in the [V2 drawing](https://docs.waveshare.com/ESP32-S3-RLCD-4.2).
 
-- Left (KEY) opens Menu, goes Back or wakes the deck from sleep.
+- Left (KEY) opens Menu, goes Back or wakes the deck from sleep. Hold for 0.7 seconds while awake to toggle Shortcuts.
 - Center (PWR) controls hardware power. Save before holding it to power off.
 - Right (BOOT) selects Input at startup. Tap for BLE or hold for a second for USB. Once selected, press and release to save and sleep.
 
 ## Keyboard controls
 
 The first connection uses BOOT. Later boots reuse your last mode after six seconds. Tap or hold BOOT during that window to override it. A serial status query during startup pauses automatic selection for that boot.
+
+Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark (default) and Light. The choice persists after reboot.
 
 Press Esc to open Settings. Up and Down select a row. Left and Right cycle options, and Enter advances or opens the selected row. Esc goes back. Preferences persist in internal flash, separate from the plain text.
 

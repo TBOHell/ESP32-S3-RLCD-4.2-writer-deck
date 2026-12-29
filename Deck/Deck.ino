@@ -37,13 +37,17 @@ void loop(){
   uint32_t now=millis();
   static uint32_t lastSample=0;
   if(now-lastSample>=5000){lastSample=now;refresh=readBattery();}
-  static bool menuHeld=true;
+  static bool menuHeld=true,armed=false;
   static uint32_t menuEdge=0;
   bool pressed=!digitalRead(18);
   if(pressed!=menuHeld && now-menuEdge>=45){
     menuHeld=pressed;
     menuEdge=now;
-    if(pressed){menuKey(41);refresh=true;activity=now;}
+    if(pressed){armed=true;activity=now;}
+    else if(armed){menuKey(41);refresh=true;armed=false;}
+  }
+  if(menuHeld&&armed&&now-menuEdge>=700){
+    menuKey(58);refresh=true;armed=false;
   }
   if(selected){
     if(!digitalRead(0)){if(!down)down=now;}
@@ -102,7 +106,7 @@ void loop(){
     buttonLabel(211,"Power");
     screen->drawStr(96,150,"Sleeping - press Wake");
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_18,0);
-    screen->sendBuffer();
+    present();
     esp_deep_sleep_start();
   }
   if(refresh||previous!=connection||pin!=passkey){
