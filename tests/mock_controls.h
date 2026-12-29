@@ -11,8 +11,10 @@
 struct Key{uint8_t code,mods;};
 int keys=0;
 bool dropped=false;
-bool xQueueSend(int&,Key*,int){return ++keys<=128;}
+Key lastSent{};
+bool xQueueSend(int&,Key* k,int){lastSent=*k;return ++keys<=128;}
 #include "../Deck/reports.h"
+#include "../Deck/keymap.h"
 struct {
   void putBool(const char*,bool){}
   void putBytes(const char*,void*,size_t){}

@@ -105,6 +105,9 @@ void loop(){
     mode=0;
     diagnostics.printf("Writer Deck v3 | display init complete | draft %s | PSRAM %u bytes | battery %d mV | %s\n",
                        mounted?"ready":storageError,ESP.getPsramSize(),batteryMV,connection.load());
+    diagnostics.printf("Keyboard: %u key fields | %d channels%s | %lu reports, last %lu bytes\n",
+                       (unsigned)keymap.fields.size(),keyChannels.load(),bootKeys?" (boot)":"",
+                       (unsigned long)keyReports,(unsigned long)keyReportSize);
   }
   if(!selected&&cmd=='T')testUnicode();
   if(!selected&&cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();

@@ -13,6 +13,11 @@ std::atomic<bool> dropped{false};
 std::atomic<const char*> connection{"Starting"};
 std::atomic<uint32_t> passkey{0};
 #include "reports.h"
+#include "keymap.h"
+Keymap keymap;
+std::atomic<uint32_t> keyReports{0},keyReportSize{0};
+std::atomic<int> keyChannels{0};
+std::atomic<bool> bootKeys{false};
 void usbEvent(hid_host_device_handle_t d,hid_host_interface_event_t e,void*){
   if(e==HID_HOST_INTERFACE_EVENT_DISCONNECTED){
     hid_host_device_close(d);
@@ -64,6 +69,52 @@ void rememberBonds(String current="",String name=""){
   db.putUChar("bonds",count);
   db.end();
 }
+// Counts and sizes only, for the serial status line. Never what was typed.
+void received(size_t n){++keyReports;keyReportSize=n;}
+bool listen(NimBLERemoteService* svc){
+  keyReports=keyReportSize=0;
+  keyChannels=0;
+  bootKeys=false;
+  auto chars=svc->getCharacteristics(true); // A copy: later lookups must not change it.
+  NimBLERemoteCharacteristic* mode=nullptr;
+  std::string map;
+  for(auto ch:chars)if(ch->getUUID()==NimBLEUUID((uint16_t)0x2a4b)){
+    auto value=ch->readValue();
+    map.assign((const char*)value.data(),value.length());
+  }else if(ch->getUUID()==NimBLEUUID((uint16_t)0x2a4e))mode=ch;
+  keymap.parse((const uint8_t*)map.data(),map.size());
+  // Many keyboards accept boot mode but never use it, so prefer their own reports.
+  if(keymap.fields.size()){
+    uint8_t normal=1;
+    if(mode)mode->writeValue(&normal,1,false);
+    for(auto ch:chars){
+      if(ch->getUUID()!=NimBLEUUID((uint16_t)0x2a4d)||!ch->canNotify())continue;
+      uint8_t id=keymap.fields[0].id;
+      if(auto ref=ch->getDescriptor(NimBLEUUID((uint16_t)0x2908))){
+        auto value=ref->readValue();
+        if(value.length()>=2){
+          if(value.data()[1]!=1)continue; // Inputs only.
+          id=value.data()[0];
+        }
+      }
+      if(!keymap.has(id)||!ch->getDescriptor(NimBLEUUID((uint16_t)0x2902)))continue;
+      if(ch->subscribe(true,[id](NimBLERemoteCharacteristic*,uint8_t* b,size_t n,bool){
+        received(n);keymap.report(id,b,n);
+      }))++keyChannels;
+    }
+    if(keyChannels)return true;
+  }
+  for(auto ch:chars){
+    if(ch->getUUID()!=NimBLEUUID((uint16_t)0x2a22))continue;
+    uint8_t boot=0;
+    if(mode)mode->writeValue(&boot,1,false);
+    bootKeys=ch->subscribe(true,[](NimBLERemoteCharacteristic*,uint8_t* b,size_t n,bool){
+      received(n);report(b,n);
+    });
+    if(bootKeys)++keyChannels;
+  }
+  return bootKeys;
+}
 void bleTask(void*){
   NimBLEDevice::init("Writer Deck");
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
@@ -112,16 +163,7 @@ void bleTask(void*){
       auto svc=client->getService("1812");
       bool ready=false;
       memset(lastKeys,0,6);
-      if(svc){
-        auto mode=svc->getCharacteristic("2a4e");
-        auto boot=svc->getCharacteristic("2a22");
-        uint8_t zero=0;
-        auto notify=[](NimBLERemoteCharacteristic*,uint8_t* b,size_t n,bool){report(b,n);};
-        if(mode && boot && mode->writeValue(&zero,1,false))ready=boot->subscribe(true,notify);
-        else for(auto ch:svc->getCharacteristics(true))
-          if(ch->getUUID()==NimBLEUUID((uint16_t)0x2a4d)&&ch->canNotify())
-            ready=ch->subscribe(true,notify)||ready;
-      }
+      if(svc)ready=listen(svc);
       if(ready){
         rememberBonds(client->getConnInfo().getIdAddress().toString().c_str(),dev->getName().c_str());
         connected=true;
@@ -131,7 +173,11 @@ void bleTask(void*){
         connection="BLE keyboard";
         while(client->isConnected())delay(250);
         --keyboards;
-      }else client->disconnect();
+      }else{
+        client->disconnect();
+        connection="Keyboard unsupported";
+        delay(3000);
+      }
       break;
     }
     scan->clearResults();
