@@ -1,9 +1,11 @@
+#include <HWCDC.h>
 #include "ST7305_U8g2.h"
 #include <SD_MMC.h>
 #include "input.h"
 #include "editor.h"
 #include <esp_sleep.h>
 
+HWCDC diagnostics;
 ST7305_U8g2 lcd;
 U8G2* screen;
 Editor editor;
@@ -46,6 +48,7 @@ void draw(){
   screen->sendBuffer();
 }
 void setup(){
+  diagnostics.begin(115200);
   pinMode(0,INPUT_PULLUP);
   keys=xQueueCreate(128,sizeof(Key));
   lcd.begin(0,U8G2_R1);
@@ -61,10 +64,15 @@ void loop(){
   bool refresh=false,save=false,sleepNow=false;
   uint32_t now=millis();
   if(!selected){
+    if(diagnostics.available() && diagnostics.read()=='?'){
+      diagnostics.printf("Writer Deck | display init complete | draft %s | PSRAM %u bytes\n",
+                         mounted?"ready":"unavailable",ESP.getPsramSize());
+    }
     if(!digitalRead(0)){if(!down)down=now;}
     else if(down){
       if(now-down>40){
         selected=true;
+        diagnostics.end();
         activity=now;
         xTaskCreate(now-down>=900?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr);
       }

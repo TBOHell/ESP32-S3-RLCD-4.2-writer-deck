@@ -38,6 +38,8 @@ for test in editor storage; do
 done
 ```
 
+Before selecting a keyboard mode, send a single ? over the native USB serial port at 115200 baud to check display initialization, draft availability and detected PSRAM. The response omits document contents.
+
 ## Hardware verification still needed
 
 Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No battery runtime or latency measurements yet.
