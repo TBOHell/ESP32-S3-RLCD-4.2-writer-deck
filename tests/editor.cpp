@@ -50,6 +50,15 @@ int main(){
   assert(t.from()==0&&t.to()==2);
   t.key(Right,2);t.key(Right,2);
   assert(!t.selected()&&t.pos==2);
+  // Ctrl with Page Up or Page Down goes to the top or bottom, and Shift selects on the way.
+  t.body="one\n\ntwo\nthree";t.pos=6;
+  assert(!t.key(78,1)&&t.pos==t.body.size()&&!t.selected());
+  assert(!t.key(75,0x10)&&t.pos==0&&!t.selected());
+  t.pos=6;
+  assert(!t.key(78,3)&&t.from()==6&&t.to()==t.body.size());
+  assert(!t.key(75,3)&&t.from()==0&&t.to()==6);
+  t.key(75,1);
+  assert(!t.selected()&&t.pos==0);
   // A paste that does not fit changes nothing.
   t.body.assign(65535,'a');t.pos=0;
   assert(!t.key(V,1)&&t.limit&&t.body.size()==65535);

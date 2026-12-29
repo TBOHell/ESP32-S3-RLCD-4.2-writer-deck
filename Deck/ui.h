@@ -90,6 +90,7 @@ void drawShortcuts(){
     {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
     {"Shift   arrows","Select"},{"Ctrl  X  C  V","Cut, copy, paste"},
     {"Page Up, Down","Previous or next paragraph"},
+    {"Ctrl  Page Up, Down","Top or bottom"},
     {"Right Alt   -  .","Em dash, ellipsis"},
     {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
     {"Right Alt   letter","Accent, as in caf\u00e9"}};
@@ -98,7 +99,7 @@ void drawShortcuts(){
   for(auto& row:rows){
     screen->drawUTF8(edge,y,row[0]);
     screen->drawUTF8(168,y,row[1]);
-    y+=21;
+    y+=19;
   }
 }
 // One line in the current font, cut off before limit. Returns where it ended.

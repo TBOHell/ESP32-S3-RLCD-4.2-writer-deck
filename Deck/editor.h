@@ -74,6 +74,10 @@ struct Editor {
       if((k==6||k==27)&&selected())clipboard=body.substr(from(),to()-from());
       if(k==27&&selected())return replace(from(),to(),{});
       if(k==25&&!clipboard.empty())return replace(from(),to(),clipboard);
+      if(k==75||k==78){
+        hold(shift);
+        pos=k==75?0:body.size();
+      }
     }
     if(m&0xdd)return false;
     char c=0;
