@@ -32,6 +32,7 @@ struct Editor {
     return utf8::printable(cp)&&replace(pos,pos,utf8::encode(cp));
   }
   bool key(int k,int m){
+    limit=false;
     bool shift=m&0x22;
     if((m&0xdd)==0x40){
       // Right Alt on a US keyboard. No automatic changes to literal punctuation.

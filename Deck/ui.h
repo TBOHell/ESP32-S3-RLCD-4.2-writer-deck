@@ -159,22 +159,18 @@ void drawProblem(){
 }
 void drawRecovery(){
   char info[64];
-  snprintf(info,sizeof info,"Kept %s (%u bytes)",recovered,(unsigned)recoveredSize);
+  snprintf(info,sizeof info,"The last save left a copy of %u bytes.",(unsigned)recoveredSize);
   text(76,u8g2_font_helvR14_te,"Interrupted save");
   text(108,u8g2_font_helvR10_te,info);
-  text(130,u8g2_font_helvR10_te,"This copy may be incomplete.");
+  text(130,u8g2_font_helvR10_te,"It may be incomplete.");
   text(178,u8g2_font_helvR10_te,"Enter    Continue with the saved draft");
-  text(203,u8g2_font_helvR10_te,recoveryReadFailed?"Cannot open copy. Check it on a computer.":"R          Use the recovered copy as draft");
+  text(203,u8g2_font_helvR10_te,"R          Use the recovered copy as draft");
+  if(recoveryProblem)text(240,u8g2_font_helvR10_te,recoveryProblem);
 }
-// One open brush circle. The panel keeps it while the chip sleeps.
+// A blank page, so nobody types into a sleeping deck.
 void drawSleep(){
   screen->clearBuffer();
-  buttonLabel(164,"Wake");
-  for(int i=0;i<=310;i++){
-    float a=(i-60)*0.0174533f;
-    screen->drawDisc(200+int(lroundf(38*cosf(a))),145+int(lroundf(38*sinf(a))),i<200?3:i<270?2:1);
-  }
-  if(powerState.stop)centered(222,u8g2_font_helvR12_te,"Low battery. Please charge.");
+  if(powerState.stop)centered(150,u8g2_font_helvR12_te,"Low battery. Please charge.");
   present();
 }
 void drawFooter(const char* alert){
@@ -211,7 +207,7 @@ void draw(){
   // The buttons are named whenever they matter, and stay quiet while writing.
   bool named=page||setup||!keyboards||!mounted||offerRecovery;
   if(named){
-    buttonLabel(164,page?"Back":"Menu");
+    if(!passkey)buttonLabel(164,page?"Back":"Menu");
     buttonLabel(211,"Power");
     buttonLabel(258,keyboards?"Sleep":"Pair");
   }

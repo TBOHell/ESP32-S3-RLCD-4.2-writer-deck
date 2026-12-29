@@ -19,6 +19,12 @@ inline Press rightButton(uint32_t held,bool keyboard){
   if(keyboard)return Press::Sleep;
   return held>=900?Press::Usb:Press::Bluetooth;
 }
+// These work on every screen, whichever Ctrl key is held.
+enum class Command{None,Save,Sleep};
+inline Command command(int key,int mods){
+  if(!(mods&0x11))return Command::None;
+  return key==22?Command::Save:key==20?Command::Sleep:Command::None;
+}
 // Backspace and the arrows repeat while held. Each has a bit; other keys have none.
 inline uint8_t repeatBit(int key){
   return key==42?1:key>=79&&key<=82?2<<(key-79):0;

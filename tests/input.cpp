@@ -20,6 +20,10 @@ int main() {
   assert(rightButton(45,false)==Press::Bluetooth && rightButton(900,false)==Press::Usb);
   assert(rightButton(45,true)==Press::Sleep && rightButton(2000,true)==Press::Sleep);
 
+  // Either Ctrl key saves or sleeps. Nothing else does.
+  assert(command(22,1)==Command::Save && command(22,16)==Command::Save && command(20,1)==Command::Sleep);
+  assert(command(22,0)==Command::None && command(20,2)==Command::None && command(4,1)==Command::None);
+
   // Invalid reports are atomic; release clears held keys.
   memset(lastKeys,0,sizeof lastKeys);
   keys=0; dropped=false;

@@ -12,6 +12,7 @@ std::atomic<int> keyboards{0};
 std::atomic<bool> dropped{false};
 std::atomic<const char*> connection{"Starting"};
 std::atomic<uint32_t> passkey{0};
+std::atomic<bool> inputFailed[3]{}; // By input mode. The next press tries again.
 #include "reports.h"
 #include "keymap.h"
 Keymap keymap;
@@ -35,17 +36,20 @@ void attached(hid_host_device_handle_t d,hid_host_driver_event_t,void*){
   if(hid_host_device_get_params(d,&p)||p.proto!=HID_PROTOCOL_KEYBOARD)return;
   hid_host_device_config_t cfg{usbEvent,nullptr};
   if(hid_host_device_open(d,&cfg))return;
+  ++keyboards; // Closing always reports a disconnect, which takes this back.
   if(hid_class_request_set_protocol(d,HID_REPORT_PROTOCOL_BOOT)||hid_host_device_start(d)){
     hid_host_device_close(d);connection="USB keyboard not supported";
-  }else{++keyboards;connection="USB keyboard";}
+  }else connection="USB keyboard";
 }
 void usbTask(void*){
   connection="Waiting for a USB keyboard";
   usb_host_config_t cfg{};
   cfg.intr_flags=ESP_INTR_FLAG_LEVEL1;
   hid_host_driver_config_t hid{true,5,4096,0,attached,nullptr};
-  if(usb_host_install(&cfg)||hid_host_install(&hid)){
-    connection="USB could not start";vTaskDelete(nullptr);return;
+  bool host=!usb_host_install(&cfg);
+  if(!host||hid_host_install(&hid)){
+    if(host)usb_host_uninstall();
+    connection="USB could not start";inputFailed[2]=true;vTaskDelete(nullptr);return;
   }
   for(;;){uint32_t flags;usb_host_lib_handle_events(portMAX_DELAY,&flags);}
 }
@@ -123,7 +127,7 @@ void bleTask(void*){
   auto scan=NimBLEDevice::getScan();
   scan->setActiveScan(true);
   auto client=NimBLEDevice::createClient();
-  if(!client){connection="Bluetooth could not start";vTaskDelete(nullptr);return;}
+  if(!client){connection="Bluetooth could not start";inputFailed[1]=true;vTaskDelete(nullptr);return;}
   client->setClientCallbacks(&passkeyPrompt,false);
   unsigned misses=0;
   for(;;){

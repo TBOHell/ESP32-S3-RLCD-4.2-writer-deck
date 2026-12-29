@@ -10,7 +10,9 @@ int main(){
   assert(e.body=="Hi?Ab");
   assert(!e.key(22,1));
   while(e.key(4,0)){}
-  assert(e.body.size()==65536);
+  assert(e.body.size()==65536&&e.limit);
+  e.key(80,0);
+  assert(!e.limit); // The warning goes with the next key.
   e.pos=0;
   assert(!e.key(42,0));
 }

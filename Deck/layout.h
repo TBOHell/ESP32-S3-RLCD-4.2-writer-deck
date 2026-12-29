@@ -30,9 +30,10 @@ struct Layout {
       auto g=glyph(s,i);
       if(inspected)*inspected=std::max(*inspected,g.end);
       if(g.cp=='\n'||g.cp==0x2028||g.cp==0x2029)return g.end;
+      // A space may hang past the margin, so the word before it stays.
+      if(g.cp==' '||g.cp==9||g.cp==0x3000)space=g.end;
       if(g.pixels>available&&i>start)return space>start?space:i;
       available-=g.pixels;
-      if(g.cp==' '||g.cp==9||g.cp==0x3000)space=g.end;
       i=g.end;
     }
     if(inspected)*inspected=s.size();
@@ -63,7 +64,7 @@ struct Layout {
       history[row++%visible]=i;
     }
     if(begin&&row<visible)return top(s,pos,height);
-    return row>visible?history[row%visible]:0;
+    return row>visible?history[row%visible]:begin;
   }
   size_t top(const std::string& s,size_t pos,int height=232) const {
     size_t history[16]{},row=0;

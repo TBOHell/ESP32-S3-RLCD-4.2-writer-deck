@@ -15,7 +15,7 @@ SaveState saves;
 PowerState powerState;
 #include "writer.h"
 bool mounted=false,selected=false,sleepPending=false;
-bool recoveryReadFailed=false;
+const char* recoveryProblem=nullptr;
 uint32_t activity;
 bool serialOpen=true;
 
@@ -56,6 +56,7 @@ void startInput(int choice,bool pressed){
   }
   choice=inputMode(choice,serialOpen&&HWCDC::isPlugged());
   if(pressed&&choice==1)pairRequested=std::max<uint32_t>(1,millis());
+  if(inputFailed[choice].exchange(false))started[choice]=false;
   if(!started[choice]){
     if(choice==2&&serialOpen){diagnostics.end();serialOpen=false;}
     started[choice]=xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr)==pdPASS;
@@ -69,7 +70,7 @@ void loop(){
   static const char* previous=nullptr;
   static uint32_t pin=0;
   static bool wasPairing=false;
-  bool refresh=false,save=false,sleepNow=false;
+  bool refresh=false,save=false,sleepNow=false,sleepTap=false;
   uint32_t now=millis();
   static uint32_t lastSample=0;
   bool ok;
@@ -91,10 +92,10 @@ void loop(){
     menuHeld=pressed;
     menuEdge=now;
     if(pressed){armed=true;activity=now;sleepPending=false;}
-    else if(armed){menuKey(41);refresh=true;armed=false;}
+    else if(armed){if(!passkey)menuKey(41);refresh=true;armed=false;}
   }
   if(menuHeld&&armed&&now-menuEdge>=700){
-    menuKey(58);refresh=true;armed=false;
+    if(!passkey)menuKey(58);refresh=true;armed=false;
   }
   // Bluetooth is the first-boot default, so a new deck needs no other input.
   static int mode=prefs.getUChar("mode",1);
@@ -114,7 +115,7 @@ void loop(){
     else if(down){
       Press press=rightButton(now-down,keyboards>0);
       down=0;
-      if(press==Press::Sleep)sleepNow=true;
+      if(press==Press::Sleep)sleepTap=true;
       else if(press!=Press::None){
         startInput(press==Press::Usb?2:1,true);
         activity=now;
@@ -131,6 +132,7 @@ void loop(){
   auto edit=[&](int code,int mods){
     size_t was=editor.pos;
     if(code==81||code==82){
+      editor.limit=false;
       screen->setFont(fonts[settings[0]][settings[1]]);
       editor.pos=layout.vertical(editor.body,was,code==82,&column);
       return editor.pos!=was;
@@ -148,24 +150,30 @@ void loop(){
     refresh=true;
     repeat.stop();
     if(dropped&&k.code==41){dropped=false;continue;}
+    Command cmd=command(k.code,k.mods);
+    if(cmd!=Command::None&&mounted&&!offerRecovery){
+      save|=cmd==Command::Save;
+      sleepNow=cmd==Command::Sleep;
+      continue;
+    }
     if(menuKey(k.code)||!mounted)continue;
     if(offerRecovery){
-      if(k.code==40)offerRecovery=false;
-      if(k.code==21){
-        if(readText(recovered)){
-          offerRecovery=false;
-          layout.invalidate();
-          saves.edit(now);
-        }else recoveryReadFailed=true;
+      // The save worker is idle here, so this may use the card.
+      bool copy=k.code==21;
+      if(!copy&&k.code!=40)continue;
+      auto answer=copy?useCopy:keepDraft;
+      offerRecovery=!answer()&&!(remount()&&answer());
+      recoveryProblem=copy?"Cannot use the copy. Check it on a computer.":"Cannot keep the copy. Check the card.";
+      if(copy&&!offerRecovery){
+        layout.invalidate();
+        saves.edit(now);
       }
       continue;
     }
     bool vertical=k.code==81||k.code==82;
-    if(k.mods&0x11&&!vertical){
-      save|=k.code==22;
-      sleepNow|=k.code==20;
-    }else if(edit(k.code,k.mods))repeat.start(k.code,now);
+    if(!(k.mods&0x11&&!vertical)&&edit(k.code,k.mods))repeat.start(k.code,now);
   }
+  sleepNow|=sleepTap; // A key pressed at the same moment does not cancel the button.
   if(page||sleepNow||sleepPending)repeat.stop();
   if(page)column=-1; // The typeface may change.
   if(repeat.due(keyboards>0?repeatHeld.load():0,now)){

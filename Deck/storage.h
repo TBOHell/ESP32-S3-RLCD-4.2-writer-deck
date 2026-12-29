@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -6,26 +7,37 @@
 const char *draft="/DECK/DRAFT.TXT", *temp="/DECK/NEW.TMP", *backup="/DECK/OLD.BAK";
 const char* storageError="SD mount failed";
 bool crlf=false,bom=false;
-char recovered[24]{};
 size_t recoveredSize=0;
 bool offerRecovery=false;
 
-// Archive interrupted writes before anything can open NEW.TMP for truncation.
-// Even a plausible UTF-8 file might be a partial write.
-bool preserveTemp(){
-  if(!SD_MMC.exists(temp))return true;
+// Move a file to the first free /DECK/RECnnn.TXT.
+bool archive(const char* from){
   char path[24];
   for(int i=1;i<=999;i++){
     snprintf(path,sizeof path,"/DECK/REC%03d.TXT",i);
-    if(SD_MMC.exists(path))continue;
-    if(!SD_MMC.rename(temp,path))return false;
-    strcpy(recovered,path);
-    File f=SD_MMC.open(path);
-    recoveredSize=f?f.size():0;
-    offerRecovery=true;
-    return true;
+    if(!SD_MMC.exists(path))return SD_MMC.rename(from,path);
   }
   return false;
+}
+
+// Identifies the last draft read from or written to the card. 0 means none.
+uint64_t known=0;
+uint64_t fingerprint(std::string_view s,uint64_t h=14695981039346656037ull){
+  for(unsigned char c:s)h=(h^c)*1099511628211ull;
+  return h;
+}
+bool fingerprintFile(const char* path,uint64_t& h){
+  File f=SD_MMC.open(path);
+  if(!f||f.isDirectory())return false;
+  char buf[512];
+  h=fingerprint({});
+  for(size_t n=f.size();n;){
+    size_t len=std::min(n,sizeof buf);
+    if(f.read((uint8_t*)buf,len)!=len)return false;
+    h=fingerprint({buf,len},h);
+    n-=len;
+  }
+  return true;
 }
 
 bool readText(const char* path){
@@ -77,12 +89,19 @@ bool mountCard(){
   return SD_MMC.exists("/DECK")||SD_MMC.mkdir("/DECK");
 }
 
+// NEW.TMP stays in place until the prompt is answered, so a restart asks again.
+// Even a plausible UTF-8 file might be a partial write.
 bool loadDraft(){
-  recovered[0]=0;
+  known=0;
   offerRecovery=false;
-  if(!mountCard()||!preserveTemp())return false;
+  if(!mountCard())return false;
+  if(SD_MMC.exists(temp)){
+    File f=SD_MMC.open(temp);
+    recoveredSize=f?f.size():0;
+    offerRecovery=true;
+  }
   if(!SD_MMC.exists(draft)&&SD_MMC.exists(backup)&&!SD_MMC.rename(backup,draft))return false;
-  if(SD_MMC.exists(draft))return readText(draft);
+  if(SD_MMC.exists(draft))return readText(draft)&&fingerprintFile(draft,known);
   crlf=bom=false;
   editor=Editor{};
   return true;
@@ -108,13 +127,37 @@ bool commitDraft(std::string_view data){
     if(SD_MMC.exists(backup)&&!SD_MMC.remove(backup))return false;
     if(!SD_MMC.rename(draft,backup))return false;
   }
-  return SD_MMC.rename(temp,draft);
+  if(!SD_MMC.rename(temp,draft))return false;
+  known=fingerprint(data);
+  return true;
 }
 // A card that was pulled out and put back needs a fresh mount before it works.
-bool commitOrRemount(std::string_view data){
-  if(commitDraft(data))return true;
+// If it holds some other draft, set its files aside instead of replacing them.
+bool remount(uint64_t pending=0){
   SD_MMC.end();
-  return mountCard()&&commitDraft(data);
+  if(!mountCard())return false;
+  uint64_t found=0;
+  const char* newest=SD_MMC.exists(draft)?draft:SD_MMC.exists(backup)?backup:nullptr;
+  bool ok=!newest||fingerprintFile(newest,found);
+  if(ok&&found!=known&&(!found||found!=pending))
+    for(auto path:{draft,backup,temp})ok=ok&&(!SD_MMC.exists(path)||archive(path));
+  if(!ok)SD_MMC.end(); // The next save must come through here again.
+  return ok;
+}
+bool commitOrRemount(std::string_view data){
+  return commitDraft(data)||(remount(fingerprint(data))&&commitDraft(data));
+}
+
+// Answers to the recovery prompt. Both keep the interrupted copy as RECnnn.TXT.
+bool keepDraft(){return SD_MMC.exists(temp)&&archive(temp);}
+bool useCopy(){
+  Editor before=editor;
+  bool windows=crlf,prefix=bom;
+  if(readText(temp)&&archive(temp))return true;
+  editor=before;
+  crlf=windows;
+  bom=prefix;
+  return false;
 }
 
 void encodeDraft(std::string& out){

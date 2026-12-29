@@ -10,7 +10,8 @@ int main(){
   assert(!saveDraft());
   failAt=0;
   assert(loadDraft()&&offerRecovery&&editor.body=="old text");
-  std::string copy=recovered;
+  std::string copy="/DECK/REC002.TXT";
+  assert(files[temp]=="new text"&&keepDraft());
   assert(files[copy]=="new text"&&files["/DECK/REC001.TXT"]=="keep");
   editor.body+="!";
   assert(saveDraft()&&loadDraft()&&files[copy]=="new text");
@@ -18,7 +19,9 @@ int main(){
   assert(saveDraft()&&loadDraft()&&files[backup]=="old text!");
   files={{draft,"old"},{temp,"pending"}};
   step=0;failAt=1;
-  assert(!loadDraft()&&files[temp]=="pending"&&files[draft]=="old");
+  assert(loadDraft()&&offerRecovery);
+  step=0;
+  assert(!keepDraft()&&files[temp]=="pending"&&files[draft]=="old");
   failAt=0;
   files={{draft,std::string(511,'a')+"\r\nb\r\n"}};
   assert(loadDraft()&&crlf&&editor.words==2);
