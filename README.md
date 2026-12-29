@@ -34,7 +34,7 @@ While you write with a keyboard connected, the button names are hidden. They ret
 
 The deck starts your last input mode after six seconds, or Bluetooth on a new deck. Press the right button to change it at any time while no keyboard is connected. USB serial stays connected while a computer is plugged in, so the board can be flashed at any time it is awake. USB host mode needs the same port, so it starts only with no computer attached. If one is attached, the deck uses Bluetooth instead. A serial status query during startup pauses automatic selection for that boot.
 
-Serif and Light are the defaults. Saved preferences take priority. The writing screen shows only the text, the word count and the battery. A small dot beside the word count means the card does not hold your latest words yet. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help.
+Serif and Light are the defaults. Saved preferences take priority. The writing screen shows only the text, the word count, a small F1 as a reminder of the shortcuts page, and the battery. A small dot beside the word count means the card does not hold your latest words yet. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help.
 
 Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark and Light (default). The choice persists after reboot.
 

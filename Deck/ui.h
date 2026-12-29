@@ -182,7 +182,7 @@ void drawFooter(const char* alert){
   const char* status=alert;
   bool writing=mounted&&!page&&!offerRecovery;
   if(!status&&!keyboards)status=connection;
-  if(!status&&writing&&editor.body.empty())status="Esc  Settings      F1  Shortcuts";
+  if(!status&&writing&&editor.body.empty())status="Esc  Settings";
   if(!status&&writing&&settings[4]){
     snprintf(count,sizeof count,editor.words==1?"%d word":"%d words",editor.words);
     status=count;
@@ -194,6 +194,10 @@ void drawFooter(const char* alert){
   }
   // The dot means there are words the card does not hold yet.
   if(saves.dirty())screen->drawDisc(x+2,285,2);
+  if(writing&&keyboards){
+    screen->setFont(u8g2_font_helvR08_te);
+    screen->drawUTF8(344-screen->getUTF8Width("F1"),289,"F1");
+  }
   drawBattery();
 }
 void draw(){
