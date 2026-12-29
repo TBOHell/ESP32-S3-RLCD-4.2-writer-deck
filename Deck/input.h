@@ -6,6 +6,7 @@
 #include "usb/hid_host.h"
 struct Key {uint8_t code,mods;};
 QueueHandle_t keys;
+bool manualPairing=false;
 std::atomic<bool> dropped{false};
 std::atomic<const char*> connection{"Starting"};
 std::atomic<uint32_t> passkey{0};
@@ -70,14 +71,23 @@ void bleTask(void*){
   auto client=NimBLEDevice::createClient();
   if(!client){connection="BLE unavailable";vTaskDelete(nullptr);return;}
   client->setClientCallbacks(&pairing,false);
+  unsigned misses=0;
+  uint32_t started=millis();
   for(;;){
-    connection="BLE scanning";
+    bool pairingWindow=manualPairing&&millis()-started<90000;
+    connection=pairingWindow?"BLE pairing":"BLE reconnect";
     auto results=scan->getResults(4000);
+    bool connected=false;
     for(int i=0;i<results.getCount();i++){
       auto dev=results.getDevice(i);
       if(!dev->isAdvertisingService(NimBLEUUID((uint16_t)0x1812)))continue;
       connection="BLE connecting";
       if(!client->connect(dev))continue;
+      if(!pairingWindow&&!NimBLEDevice::isBonded(client->getConnInfo().getIdAddress())){
+        client->disconnect();
+        delay(200);
+        continue;
+      }
       bool secured=client->secureConnection();
       passkey=0;
       if(!secured||!client->isConnected()){
@@ -105,11 +115,16 @@ void bleTask(void*){
       }
       if(ready){
         rememberBonds(client->getConnInfo().getIdAddress().toString().c_str(),dev->getName().c_str());
+        connected=true;
+        manualPairing=false;
         connection="BLE keyboard";
         while(client->isConnected())delay(250);
       }else client->disconnect();
       break;
     }
-    scan->clearResults();delay(500);
+    scan->clearResults();
+    if(connected)misses=0;
+    else if(misses<5)++misses;
+    delay(pairingWindow||misses<3?500:misses<5?3000:10000);
   }
 }

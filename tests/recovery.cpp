@@ -20,12 +20,13 @@ int main(){
   assert(std::strcmp(storageError,"Check draft format or size")==0);
   assert(files[draft]=="bad\t"&&!files.count(backup)&&editor.body=="keep");
 
-  // Crash leftover: missing draft, old backup and new temp; temp is ignored, next save wins.
+  // Crash leftover: missing draft, old backup and new temp; temp is archived before the next save.
   files={{backup,"old"},{temp,"new"}};
-  assert(loadDraft()&&editor.body=="old"&&files[temp]=="new"&&files[draft]=="old");
+  assert(loadDraft()&&editor.body=="old"&&offerRecovery&&files[recovered]=="new"&&files[draft]=="old");
   editor.body="newer";
   assert(saveDraft());
   assert(files[draft]=="newer"&&files[backup]=="old"&&!files.count(temp));
+  assert(files[recovered]=="new");
 
   // Corrupt read during load that produces a non-printable byte is rejected cleanly.
   files={{draft,"\n"}};

@@ -1,5 +1,5 @@
 #pragma once
-int batteryMV=0,bars=-1;
+int batteryMV=0,bars=-1,trimmedMV=0;
 bool readBattery(){
   int samples[21];
   for(int& v:samples)v=3*analogReadMilliVolts(4);
@@ -7,6 +7,7 @@ bool readBattery(){
   int mv=0;
   for(int i=5;i<=15;i++)mv+=samples[i];
   mv=(mv+5)/11;
+  trimmedMV=mv;
   int old=batteryMV,oldBars=bars;
   if(mv<2500||mv>4300){bars=-1;batteryMV=0;return old!=0;}
   batteryMV=old?(3*old+mv+2)/4:mv;

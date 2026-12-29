@@ -6,9 +6,10 @@ int page=0,selection=0,returnPage=0;
 bool light=true;
 void present(){
   if(light){
-    screen->setDrawColor(2);
-    screen->drawBox(0,0,400,300);
-    screen->setDrawColor(1);
+    // Invert the packed monochrome frame once, including unused edge bits.
+    auto* bytes=screen->getBufferPtr();
+    const size_t size=8u*screen->getBufferTileWidth()*screen->getBufferTileHeight();
+    for(size_t i=0;i<size;i++)bytes[i]^=0xff;
   }
   screen->sendBuffer();
 }
@@ -20,6 +21,7 @@ const char* values[][3]={{"Serif","Sans serif"},{"Small","Medium","Large"},{"Reg
 const uint8_t* fonts[][3]={{u8g2_font_ncenR10_tr,u8g2_font_ncenR12_tr,u8g2_font_ncenR14_tr},
   {u8g2_font_helvR10_tr,u8g2_font_helvR12_tr,u8g2_font_helvR14_tr}};
 void setType(){
+  layout.invalidate();
   screen->setFont(fonts[settings[0]][settings[1]]);
   for(int c=32;c<=126;c++)layout.width[c]=u8g2_GetGlyphWidth(screen->getU8g2(),c);
   layout.stride=19+settings[1]*4+settings[2]*5;
@@ -75,7 +77,7 @@ void drawMenu(){
 }
 void drawDraft(int inset=30,int height=232){
   screen->setFont(fonts[settings[0]][settings[1]]);
-  size_t start=layout.top(editor.body,editor.pos,height);
+  size_t start=layout.cachedTop(editor.body,editor.pos,height);
   for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
     int y=inset+layout.stride*(line+1)-5,x=layout.margin;
     size_t end=layout.next(editor.body,start);
@@ -94,10 +96,12 @@ void buttonLabel(int x,const char* label){
 }
 void draw(){
   screen->clearBuffer();
-  if(focusMode && !page && mounted && !passkey){
-    const char* alert=failed?"Save failed - Ctrl+S to retry":
-      dropped?"Input overflow - check text":
-      editor.body.size()==65536?"Draft full":bars==0?"Low battery":nullptr;
+  const char* alert=saves.failures?"Save failed - Ctrl+S to retry":
+    dropped?"Missed input - check text, Esc clears":
+    powerState.warning?"Low battery - connect power":
+    editor.body.size()==65536?"Draft full":nullptr;
+  if(focusMode && !page && mounted && !passkey && !offerRecovery){
+    if(!alert&&bars==0)alert="Low battery";
     drawDraft(8,alert?260:284);
     if(alert){
       screen->setFont(u8g2_font_helvB08_tr);
@@ -117,22 +121,32 @@ void draw(){
   if(page)drawMenu();
   else if(!mounted){
     screen->setFont(u8g2_font_helvR12_tr);
-    screen->drawStr(42,144,"Insert a FAT32 card and restart.");
+    screen->drawStr(24,138,storageError);
     screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(42,174,"Settings work without a card.");
+    screen->drawStr(24,169,!strcmp(storageError,"SD mount failed")?
+      "Insert a FAT32 card and restart.":"Check /DECK on a computer, then restart.");
+  }else if(offerRecovery){
+    screen->setFont(u8g2_font_helvB12_tr);
+    screen->drawStr(18,76,"Interrupted save");
+    char info[64];
+    snprintf(info,sizeof info,"Kept %s (%u bytes)",recovered,(unsigned)recoveredSize);
+    screen->setFont(u8g2_font_helvR10_tr);
+    screen->drawStr(18,113,info);
+    screen->drawStr(18,143,"This copy may be incomplete.");
+    screen->drawStr(18,184,"Enter   Continue with the saved draft");
+    screen->drawStr(18,211,recoveryReadFailed?"Cannot open copy. Check it on a computer.":"R         Use the recovered copy as draft");
   }else drawDraft();
   screen->drawHLine(12,270,376);
   screen->setFont(u8g2_font_helvR08_tr);
   char status[80];
   if(passkey)snprintf(status,sizeof status,"Type %06lu on keyboard + Enter",(unsigned long)passkey);
-  else if(failed||dropped)strcpy(status,failed?"Save failed - Ctrl+S to retry":"Input overflow - check text");
+  else if(alert)strcpy(status,alert);
   else if(page)strcpy(status,page>=2?"Esc   Back        Hold Menu for shortcuts":"Up / Down   Select      Left / Right   Change      Esc   Done");
-  else if(!mounted)snprintf(status,sizeof status,"%s     Esc  Settings     F1  Help",storageError);
+  else if(!mounted||offerRecovery)strcpy(status,"Esc  Settings     F1  Help");
   else{
-    int words=0;bool inside=false;
-    for(char c:editor.body){bool letter=c>' ';words+=letter&&!inside;inside=letter;}
-    String count=settings[4]?String(words)+" words     ":"";
-    snprintf(status,sizeof status,"%s%s",count.c_str(),editor.body.size()==65536?"Full":dirty?"Unsaved":"Ready");
+    const char* state=saves.busy?"Saving":saves.dirty()?"Unsaved":"Ready";
+    if(settings[4])snprintf(status,sizeof status,"%d words   %s",editor.words,state);
+    else strcpy(status,state);
     rightText(385,289,"Ctrl+S  Save    Esc  Settings    F1  Help");
   }
   screen->drawStr(13,289,status);

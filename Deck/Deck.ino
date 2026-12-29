@@ -10,53 +10,86 @@ ST7305_U8g2 lcd;
 U8G2* screen;
 Editor editor;
 #include "storage.h"
-bool mounted=false,dirty=false,failed=false,selected=false;
-uint32_t activity,changed,attempt;
+#include "session.h"
+SaveState saves;
+PowerState powerState;
+#include "writer.h"
+bool mounted=false,selected=false,sleepPending=false;
+bool recoveryReadFailed=false;
+uint32_t activity;
 
 #include "battery.h"
 #include "ui.h"
+#include "diagnostics.h"
 void setup(){
   diagnostics.begin(115200);
   pinMode(0,INPUT_PULLUP);
   pinMode(18,INPUT_PULLUP);
   keys=xQueueCreate(128,sizeof(Key));
+  if(!keys){diagnostics.println("Input queue allocation failed");return;}
   lcd.begin(0,U8G2_R1);
   screen=lcd.getU8g2();
   initUI();
   analogSetPinAttenuation(4,ADC_11db);
   readBattery();
-  mounted=loadDraft();
+  powerState.sample(trimmedMV);
+  if(powerState.critical){
+    // Confirm a low reading before accessing the card on a depleted wake.
+    for(int i=0;i<2;i++){delay(250);readBattery();powerState.sample(trimmedMV);}
+  }
+  if(!powerState.stop)mounted=loadDraft();
+  else storageError="Low battery - please charge";
+  if(mounted&&!startWriter()){
+    mounted=false;
+    storageError="Save worker unavailable";
+  }
   activity=millis();
   draw();
 }
 void loop(){
-  static uint32_t down=0,firstChange=0;
+  if(!keys){delay(500);return;}
+  static uint32_t down=0;
   static const char* previous=nullptr;
   static uint32_t pin=0;
   bool refresh=false,save=false,sleepNow=false;
   uint32_t now=millis();
   static uint32_t lastSample=0;
-  if(now-lastSample>=5000){lastSample=now;refresh=readBattery();}
+  bool ok;
+  if(saves.busy&&xQueueReceive(resultQueue,&ok,0)){
+    saves.finish(ok,now);
+    refresh=true;
+  }
+  if(now-lastSample>=5000){
+    lastSample=now;
+    int oldBars=bars;
+    bool changed=readBattery();
+    bool warning=powerState.warning;
+    if(powerState.sample(trimmedMV)&&saves.dirty())saves.requested=true;
+    refresh|=oldBars!=bars||warning!=powerState.warning||
+      (changed&&(!focusMode||page||!mounted));
+  }
   static bool menuHeld=true,armed=false;
   static uint32_t menuEdge=0;
   bool pressed=!digitalRead(18);
   if(pressed!=menuHeld && now-menuEdge>=45){
     menuHeld=pressed;
     menuEdge=now;
-    if(pressed){armed=true;activity=now;}
+    if(pressed){armed=true;activity=now;sleepPending=false;}
     else if(armed){menuKey(41);refresh=true;armed=false;}
   }
   if(menuHeld&&armed&&now-menuEdge>=700){
     menuKey(58);refresh=true;armed=false;
   }
-  if(selected){
+  if(!powerState.stop && selected){
     if(!digitalRead(0)){if(!down)down=now;}
     else if(down){sleepNow=now-down>=45;down=0;}
-  }else{
+  }else if(!powerState.stop){
     static int mode=prefs.getUChar("mode",0);
-    if(diagnostics.available() && diagnostics.read()=='?'){
+    int cmd=diagnostics.available()?diagnostics.read():-1;
+    if(cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();
+    if(cmd=='?'){
       mode=0;
-      diagnostics.printf("Writer Deck | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
+      diagnostics.printf("Writer Deck v2 | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
                          mounted?"ready":storageError,ESP.getPsramSize(),batteryMV);
     }
     if(!digitalRead(0)){if(!down)down=now;}
@@ -64,21 +97,34 @@ void loop(){
       if(!down||now-down>40){
         int choice=down?(now-down>=900?2:1):mode;
         if(choice!=mode)prefs.putUChar("mode",choice);
-        selected=true;
-        refresh=true;
+        manualPairing=down&&choice==1;
         diagnostics.end();
+        selected=xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr)==pdPASS;
+        if(!selected)diagnostics.begin(115200);
+        refresh=true;
         activity=now;
-        xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr);
       }
       down=0;
     }
   }
   Key k;
   for(int batch=0;batch<32&&xQueueReceive(keys,&k,0);batch++){
-    sleepNow=false;
+    sleepPending=sleepNow=false;
     activity=now;
     refresh=true;
+    if(dropped&&k.code==41){dropped=false;continue;}
     if(menuKey(k.code)||!mounted)continue;
+    if(offerRecovery){
+      if(k.code==40)offerRecovery=false;
+      if(k.code==21){
+        if(readText(recovered)){
+          offerRecovery=false;
+          layout.invalidate();
+          saves.edit(now);
+        }else recoveryReadFailed=true;
+      }
+      continue;
+    }
     if(k.code==81||k.code==82){
       editor.pos=layout.vertical(editor.body,editor.pos,k.code==82);
       continue;
@@ -87,27 +133,34 @@ void loop(){
       save|=k.code==22;
       sleepNow|=k.code==20;
     }else if(editor.key(k.code,k.mods)){
-      if(!dirty)firstChange=now;
-      dirty=true;changed=now;
+      layout.invalidate(editor.pos?editor.pos-1:0);
+      saves.edit(now);
     }
     refresh=true;
   }
-  sleepNow|=now-activity>=minutes[settings[5]]*60000UL;
-  if(dirty&&(save||sleepNow||now-changed>=1200||now-firstChange>=10000)
-     &&(!failed||save||now-attempt>=5000)){
-    attempt=now;
-    failed=dirty=!saveDraft();
+  sleepPending|=sleepNow;
+  bool resting=sleepPending||powerState.stop||now-activity>=minutes[settings[5]]*60000UL;
+  if(save&&saves.dirty())saves.requested=true;
+  if(saves.due(now,resting)){
+    beginSave();
     refresh=true;
   }
-  if(sleepReady(sleepNow,dirty,uxQueueMessagesWaiting(keys)!=0,!digitalRead(0)||!digitalRead(18))){
-    if(mounted)SD_MMC.end();
+  if(sleepReady(resting,saves.dirty()||saves.busy,uxQueueMessagesWaiting(keys)!=0,!digitalRead(0)||!digitalRead(18))){
+    // Recheck after the final display transfer, while the card is still mounted.
     screen->clearBuffer();
     screen->setFont(u8g2_font_8x13_tf);
     buttonLabel(164,"Wake");
     buttonLabel(211,"Power");
-    screen->drawStr(96,150,"Sleeping - press Wake");
+    screen->drawStr(70,150,powerState.stop?"Low battery - please charge":"Sleeping - press Wake");
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_18,0);
     present();
+    if(uxQueueMessagesWaiting(keys)||!digitalRead(0)||!digitalRead(18)){
+      sleepPending=false;
+      activity=millis();
+      draw();
+      return;
+    }
+    if(mounted)SD_MMC.end();
     esp_deep_sleep_start();
   }
   if(refresh||previous!=connection||pin!=passkey){

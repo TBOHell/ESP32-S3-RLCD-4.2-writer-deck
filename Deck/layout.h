@@ -16,6 +16,29 @@ struct Layout {
     }
     return s.size()+1;
   }
+  // Sparse checkpoints at visual row boundaries, at least 512 bytes apart.
+  // Rewrap at most one row before an edit (a line can look ahead to a space).
+  size_t checkpoints[129]{};
+  size_t count=1;
+  void invalidate(size_t at=0){
+    while(count>1 && checkpoints[count-1]+400>=at)--count;
+  }
+  size_t near(size_t pos)const{
+    size_t n=count;
+    while(n>1&&checkpoints[n-1]>=pos)--n;
+    return n>1?checkpoints[n-2]:0;
+  }
+  size_t cachedTop(const std::string& s,size_t pos,int height=232){
+    size_t history[16]{},row=0;
+    size_t visible=height/stride;
+    size_t begin=near(pos);
+    for(size_t i=begin;i<=pos;i=next(s,i)){
+      if(count<129 && i>=checkpoints[count-1]+512)checkpoints[count++]=i;
+      history[row++%visible]=i;
+    }
+    if(begin&&row<visible)return top(s,pos,height);
+    return row>visible?history[row%visible]:0;
+  }
   size_t top(const std::string& s,size_t pos,int height=232) const {
     size_t history[16]{},row=0;
     size_t visible=height/stride;
@@ -23,7 +46,7 @@ struct Layout {
     return row>visible?history[row%visible]:0;
   }
   size_t vertical(const std::string& s,size_t pos,bool up) const {
-    size_t prev=0,start=0,end=next(s,0);
+    size_t start=near(pos),prev=start,end=next(s,start);
     while(end<=pos){prev=start;start=end;end=next(s,start);}
     if((up&&!start)||(!up&&end>s.size()))return pos;
     int x=0;

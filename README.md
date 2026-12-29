@@ -1,16 +1,22 @@
-# Writer Deck
+# Writer Deck v2
 
 Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your board revision before flashing. The firmware uses the Waveshare ST7305 display driver and one-bit SDMMC on CLK 38, CMD 21 and D0 39.
 
 ## First session
 
 1. Insert a backed-up FAT32 microSD card while powered off. The firmware never formats it. Reserve the DECK directory for this application.
-2. Power up and wait for Ready. Tap BOOT to scan for a BLE HID keyboard in pairing mode. If a passkey appears, type it on the keyboard and press Enter. Scanning tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
+2. Power up and wait for Ready. Tap BOOT to allow new BLE keyboard pairing for 90 seconds. Automatic BLE startup reconnects only to recognized bonds. To pair another device, restart and tap BOOT within six seconds. If a passkey appears, type it on the keyboard and press Enter. Manual pairing tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
 3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
 4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
 5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
 
-The single document is /DECK/DRAFT.TXT, up to 65536 bytes of printable ASCII and LF newlines. Existing files outside that format block editing. The saved draft is read back from NEW.TMP before rotation. OLD.BAK holds the previous version. If the main file is missing on startup, the backup takes priority. An isolated NEW.TMP needs manual recovery. Copy all three files off the card before troubleshooting. FAT updates can still be interrupted by power loss.
+## Saving and interrupted writes
+
+The single draft is /DECK/DRAFT.TXT. Use printable ASCII with consistent LF or Windows CRLF newlines. The limit is 65,536 bytes after CRLF normalization. The original newline convention is retained when identifiable. Mixed line endings, unsupported bytes and oversized drafts block editing.
+
+The keyboard loop takes a snapshot. One background worker writes NEW.TMP and reads it back before rotating DRAFT.TXT to OLD.BAK. Each snapshot carries a revision, so typing while the card is busy leaves newer changes marked Unsaved. After an error the deck retries after 5, 10 and 20 seconds, then waits for Ctrl+S. Stay powered while a draft is unsaved.
+
+At startup a leftover NEW.TMP is preserved under the first available filename from REC001.TXT through REC999.TXT. If DRAFT.TXT is missing, OLD.BAK is restored when available. At the recovery prompt, Enter continues with the saved draft (blank on an interrupted first save). R loads the archived text into the editor for autosave. An interrupted copy can be incomplete. Inspect it on a computer before choosing R if uncertain. The archive survives either choice. If archiving fails, editing stays disabled. Copy the whole DECK directory before troubleshooting.
 
 ## Top buttons
 
@@ -62,11 +68,17 @@ The deterministic stress test exercises 100,000 rounds of editing, line wrapping
 
 ## Trust and recovery
 
-BLE input requires an authenticated and encrypted connection. Keyboards limited to unauthenticated pairing may fail. Pair only your own keyboard. USB keyboards are trusted, and anyone with physical access can read the plain text on the card, including OLD.BAK. Keep independent backups. A failed save blocks sleep. If an input overflow appears, review the text for missed characters before continuing.
+BLE input requires an authenticated and encrypted connection. Keyboards limited to unauthenticated pairing may fail. Pair only your own keyboard. USB keyboards are trusted, and anyone with physical access can read the plain text on the card, including OLD.BAK. Keep independent backups. A failed save blocks sleep. If an input overflow appears, review the text for missed characters and press Esc to acknowledge.
+
+## V2 measurements
+
+The [original design review](docs/firmware-review.md) describes the previous revision. Run the ten suites with `tests/run.sh`. The iteration tests compare cached positions and word counts to full scans, check interrupted recovery after another save and exercise retry scheduling, clock wrap and low-voltage decisions.
+
+For a repeatable hardware check, before keyboard selection with no card mounted, send ? over USB serial to pause automatic selection and then B to run the layout benchmark. On the ESP32-S3 with 8 MiB PSRAM, the median of three trials of 100 synthetic appends to 65,000 bytes was 775,621 microseconds with full scans and 14,340 microseconds with warmed checkpoints. All three position sums matched. This measures viewport lookup including append overhead. It excludes display transfer, keyboard latency and SD access. The separate native benchmark in tests/benchmark.cpp uses 1,000 lookups and fixed glyph widths.
 
 ## Hardware verification still needed
 
-Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No battery runtime or latency measurements yet.
+Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No measured battery runtime or end-to-end typing latency yet. The test board still reports an incorrect core dump image size at boot before it starts successfully.
 
 ## Vendored drivers
 
@@ -77,6 +89,8 @@ Check display orientation, SD round trips after reset, pairing and reconnection,
 
 For a single conventional 4.2 V full-charge Li-ion cell, GPIO4 senses one third of battery voltage. The firmware uses calibrated millivolts, rejects the highest and lowest five of 21 readings and smooths the result every five seconds. The four voltage thresholds are 3.45, 3.65, 3.82 and 4.00 V with 25 mV hysteresis. An exclamation mark means low voltage. A question mark means the reading is outside the expected range. USB charging can raise voltage and heavy loads can depress it. This gauge cannot measure remaining capacity or detect charging reliably.
 
-For planning only, assume a 3,000 mAh cell with 90% usable capacity, 65–100 mA cell current with a connected BLE keyboard, or 60–90 mA for the USB host board alone. These assumptions are informed by [Espressif's chip current tables](https://documentation.espressif.com/esp32_s3_datasheet_en.pdf#page=67). Board current has not been measured. Estimated continuous writing time is 27–42 hours for BLE or 30–45 hours with an independently powered USB keyboard. For a future shared-cell 5 V supply at 85% efficiency, add keyboard mA times 5 / (3.7 × 0.85) to board current. A 20 mA keyboard gives 22–29 hours, a 100 mA keyboard about 11–12 hours. Scale by actual cell mAh divided by 3,000. Sleep and scanning require separate measurements.
+The firmware uses the trimmed voltage before icon smoothing for a separate low-voltage policy. Three consecutive samples at or below 3.35 V request a save and show a warning. Three at or below 3.25 V request deep sleep when saved. Normal samples are five seconds apart. A low startup sample triggers two additional checks 250 ms apart before mounting the card. A reading of 3.50 V or more clears the warning and stop request. These are provisional software thresholds. They require hardware validation. [Deep sleep](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/sleep_modes.html) leaves circuitry powered. Unsaved changes block sleep even when the card fails. Connect power promptly to avoid losing RAM contents.
+
+For planning only, assume a 2,600 mAh cell with 90% usable capacity, 65–100 mA cell current with a connected BLE keyboard, or 60–90 mA for the USB host board alone. These assumptions are informed by [Espressif's chip current tables](https://documentation.espressif.com/esp32_s3_datasheet_en.pdf#page=67). Board current has not been measured. Estimated continuous writing time is 23–36 hours for BLE or 26–39 hours with an independently powered USB keyboard. For a future shared-cell 5 V supply at 85% efficiency, add keyboard mA times 5 / (3.7 × 0.85) to board current. A 20 mA keyboard gives 19–25 hours, a 100 mA keyboard about 9–11 hours. Scale by actual cell mAh divided by 2,600. Sleep and scanning require separate measurements.
 
 See the [Waveshare battery example](https://github.com/waveshareteam/ESP32-S3-RLCD-4.2/tree/main/examples/arduino/examples/03_ADC_Test) and [schematic](https://files.waveshare.com/wiki/ESP32-S3-RLCD-4.2/ESP32-S3-RLCD-4.2-schematic.pdf).

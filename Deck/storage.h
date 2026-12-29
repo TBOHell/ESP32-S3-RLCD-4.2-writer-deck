@@ -1,33 +1,91 @@
 #pragma once
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <string_view>
 const char *draft="/DECK/DRAFT.TXT", *temp="/DECK/NEW.TMP", *backup="/DECK/OLD.BAK";
 const char* storageError="SD mount failed";
+bool crlf=false;
+char recovered[24]{};
+size_t recoveredSize=0;
+bool offerRecovery=false;
+
+// Archive interrupted writes before anything can open NEW.TMP for truncation.
+// Even a plausible ASCII file might be a partial write.
+bool preserveTemp(){
+  if(!SD_MMC.exists(temp))return true;
+  char path[24];
+  for(int i=1;i<=999;i++){
+    snprintf(path,sizeof path,"/DECK/REC%03d.TXT",i);
+    if(SD_MMC.exists(path))continue;
+    if(!SD_MMC.rename(temp,path))return false;
+    strcpy(recovered,path);
+    File f=SD_MMC.open(path);
+    recoveredSize=f?f.size():0;
+    offerRecovery=true;
+    return true;
+  }
+  return false;
+}
+
+bool readText(const char* path){
+  storageError="Cannot read draft";
+  File f=SD_MMC.open(path);
+  if(!f||f.isDirectory())return false;
+  size_t n=f.size();
+  storageError="Draft exceeds 64 KiB";
+  if(n>131072)return false;
+  std::string data;
+  data.reserve(65536);
+  bool windows=false,lf=false,afterCR=false;
+  char chunk[512];
+  while(n){
+    size_t len=std::min(n,sizeof chunk);
+    storageError="Card read failed";
+    if(f.read((uint8_t*)chunk,len)!=len)return false;
+    n-=len;
+    storageError="Check draft format or size";
+    for(size_t i=0;i<len;i++){
+      unsigned char c=chunk[i];
+      if(afterCR&&c!='\n')return false;
+      if(c=='\r'){afterCR=true;continue;}
+      if(c=='\n'){
+        if(afterCR)windows=true;else lf=true;
+        afterCR=false;
+      }else if(c<32||c>126)return false;
+      if(data.size()==65536|| (lf&&windows))return false;
+      data.push_back(c);
+    }
+  }
+  if(afterCR)return false;
+  crlf=windows;
+  editor.body.swap(data);
+  editor.pos=editor.body.size();
+  editor.recount();
+  return true;
+}
+
 bool loadDraft(){
+  recovered[0]=0;
+  offerRecovery=false;
+  storageError="SD mount failed";
   if(!SD_MMC.setPins(38,21,39)||!SD_MMC.begin("/sdcard",true,false))return false;
   storageError="DECK folder or recovery error";
   if(!SD_MMC.exists("/DECK")&&!SD_MMC.mkdir("/DECK"))return false;
+  if(!preserveTemp())return false;
   if(!SD_MMC.exists(draft)&&SD_MMC.exists(backup)&&!SD_MMC.rename(backup,draft))return false;
-  if(!SD_MMC.exists(draft)){
-    if(SD_MMC.exists(temp))return false;
-    editor=Editor{};
-    return true;
-  }
-  storageError="Check draft format or size";
-  File f=SD_MMC.open(draft);
-  if(!f||f.isDirectory())return false;
-  const size_t size=f.size();
-  if(size>65536)return false;
-  std::string data(size,' ');
-  if(data.size()&&f.read((uint8_t*)data.data(),data.size())!=data.size())return false;
-  for(unsigned char c:data)if(c!='\n'&&(c<32||c>126))return false;
-  editor.body.swap(data);
-  editor.pos=editor.body.size();
+  if(SD_MMC.exists(draft))return readText(draft);
+  crlf=false;
+  editor=Editor{};
   return true;
 }
-bool saveDraft(){
+
+// Write and verify exactly the same immutable bytes, including newline style.
+bool commitDraft(std::string_view data){
   File f=SD_MMC.open(temp,FILE_WRITE);
   if(!f)return false;
-  size_t n=editor.body.size();
-  if(n&&f.write((const uint8_t*)editor.body.data(),n)!=n)return false;
+  size_t n=data.size();
+  if(n&&f.write((const uint8_t*)data.data(),n)!=n)return false;
   f.flush();
   f.close();
   File check=SD_MMC.open(temp);
@@ -35,7 +93,7 @@ bool saveDraft(){
   char buf[512];
   for(size_t i=0;i<n;i+=sizeof buf){
     size_t len=std::min(sizeof buf,n-i);
-    if(check.read((uint8_t*)buf,len)!=len||memcmp(buf,editor.body.data()+i,len))return false;
+    if(check.read((uint8_t*)buf,len)!=len||memcmp(buf,data.data()+i,len))return false;
   }
   check.close();
   if(SD_MMC.exists(draft)){
@@ -43,4 +101,13 @@ bool saveDraft(){
     if(!SD_MMC.rename(draft,backup))return false;
   }
   return SD_MMC.rename(temp,draft);
+}
+
+void encodeDraft(std::string& out){
+  out.clear();
+  if(!crlf){out=editor.body;return;}
+  for(char c:editor.body){
+    if(c=='\n')out.push_back('\r');
+    out.push_back(c);
+  }
 }

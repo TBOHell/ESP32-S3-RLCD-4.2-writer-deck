@@ -42,7 +42,7 @@ int main(){
   files[draft]=std::string(65537,'x');
   assert(!loadDraft());
   files={{temp,"unfinished"}};
-  assert(!loadDraft()&&files[temp]=="unfinished");
+  assert(loadDraft()&&offerRecovery&&files[recovered]=="unfinished");
   files.clear();
   editor.body="previous session";
   assert(loadDraft()&&editor.body.empty()&&editor.pos==0);

@@ -48,3 +48,8 @@ struct Card{
   }
 } SD_MMC;
 #include "../Deck/storage.h"
+bool saveDraft(){
+  std::string encoded;
+  encodeDraft(encoded);
+  return commitDraft(encoded);
+}
