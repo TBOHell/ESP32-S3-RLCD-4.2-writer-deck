@@ -32,9 +32,10 @@ int main(){
     l.stride=19+4*(rng()%3)+5*(rng()%2);
     if(code==81||code==82)e.pos=l.vertical(e.body,e.pos,code==82);
     assert(e.pos<=e.body.size());
-    auto line=l.top(e.body,e.pos);
+    int height=i%3==0?284:i%3==1?260:232;
+    auto line=l.top(e.body,e.pos,height);
     assert(line<=e.pos);
-    for(int j=0;j<232/l.stride;j++)line=l.next(e.body,line);
+    for(int j=0;j<height/l.stride;j++)line=l.next(e.body,line);
     assert(line>e.pos);
     adc=rng()%3101;
     readBattery();

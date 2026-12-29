@@ -3,7 +3,7 @@
 Layout layout;
 Preferences prefs;
 int page=0,selection=0,returnPage=0;
-bool light=false;
+bool light=true;
 void present(){
   if(light){
     screen->setDrawColor(2);
@@ -27,7 +27,7 @@ void setType(){
 }
 void initUI(){
   prefs.begin("writer",false);
-  light=prefs.getBool("light",false);
+  light=prefs.getBool("light",true);
   if(prefs.getBytesLength("style")==sizeof settings)prefs.getBytes("style",settings,sizeof settings);
   for(int i=0;i<6;i++)settings[i]%=counts[i];
   setType();
@@ -38,12 +38,12 @@ void rightText(int x,int y,const char* text){
 }
 void drawMenu(){
   if(page==3){
-    const char* keys[]={"Esc","Arrow keys","Ctrl + S","Ctrl + Q","Up / Down","Left / Right","Enter","F1"};
-    const char* actions[]={"Settings / back","Move cursor in draft","Save draft","Save and sleep","Select setting","Change setting","Confirm or open","Toggle shortcuts"};
+    const char* keys[]={"Esc","Arrow keys","Ctrl + S","Ctrl + Q","Up / Down","Left / Right","Enter","F1","F2"};
+    const char* actions[]={"Settings / back","Move cursor in draft","Save draft","Save and sleep","Select setting","Change setting","Confirm or open","Toggle shortcuts","Toggle text-only view"};
     screen->setFont(u8g2_font_helvB12_tr);
     screen->drawStr(18,54,"Keyboard shortcuts");
-    for(int i=0;i<8;i++){
-      int y=82+i*25;
+    for(int i=0;i<9;i++){
+      int y=78+i*22;
       screen->setFont(u8g2_font_helvB10_tr);
       screen->drawStr(18,y,keys[i]);
       screen->setFont(u8g2_font_helvR10_tr);
@@ -73,11 +73,11 @@ void drawMenu(){
   screen->setFont(fonts[settings[0]][settings[1]]);
   screen->drawStr(layout.margin,258,"The day began quietly.");
 }
-void drawDraft(){
+void drawDraft(int inset=30,int height=232){
   screen->setFont(fonts[settings[0]][settings[1]]);
-  size_t start=layout.top(editor.body,editor.pos);
-  for(int line=0;line<232/layout.stride&&start<=editor.body.size();line++){
-    int y=30+layout.stride*(line+1)-5,x=layout.margin;
+  size_t start=layout.top(editor.body,editor.pos,height);
+  for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
+    int y=inset+layout.stride*(line+1)-5,x=layout.margin;
     size_t end=layout.next(editor.body,start);
     for(size_t i=start;i<end;i++){
       if(i==editor.pos)screen->drawVLine(x-1,y-screen->getAscent(),screen->getAscent()+3);
@@ -94,6 +94,18 @@ void buttonLabel(int x,const char* label){
 }
 void draw(){
   screen->clearBuffer();
+  if(focusMode && !page && mounted && !passkey){
+    const char* alert=failed?"Save failed - Ctrl+S to retry":
+      dropped?"Input overflow - check text":
+      editor.body.size()==65536?"Draft full":bars==0?"Low battery":nullptr;
+    drawDraft(8,alert?260:284);
+    if(alert){
+      screen->setFont(u8g2_font_helvB08_tr);
+      screen->drawStr(14,289,alert);
+    }
+    present();
+    return;
+  }
   screen->setFont(u8g2_font_helvB08_tr);
   buttonLabel(164,page?"Back":"Menu");
   buttonLabel(211,"Power");

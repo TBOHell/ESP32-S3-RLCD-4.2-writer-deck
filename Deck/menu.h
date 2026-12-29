@@ -1,5 +1,11 @@
 #pragma once
+bool focusMode=false;
 bool menuKey(int k){
+  if(k==59){ // F2 closes any overlay and returns to the draft.
+    focusMode=page!=0 || !focusMode;
+    page=returnPage=0;
+    return true;
+  }
   if(k==58){
     if(page==3)page=returnPage;
     else{returnPage=page;page=3;}

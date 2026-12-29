@@ -16,9 +16,9 @@ struct Layout {
     }
     return s.size()+1;
   }
-  size_t top(const std::string& s,size_t pos) const {
+  size_t top(const std::string& s,size_t pos,int height=232) const {
     size_t history[16]{},row=0;
-    size_t visible=232/stride;
+    size_t visible=height/stride;
     for(size_t i=0;i<=pos;i=next(s,i))history[row++%visible]=i;
     return row>visible?history[row%visible]:0;
   }

@@ -24,7 +24,9 @@ Facing the screen with USB on your right, the three arrows line up with the butt
 
 The first connection uses BOOT. Later boots reuse your last mode after six seconds. Tap or hold BOOT during that window to override it. A serial status query during startup pauses automatic selection for that boot.
 
-Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark (default) and Light. The choice persists after reboot.
+Serif and Light are the defaults. Saved preferences take priority. Press F2 to hide the header, footer and menus while writing. F2 again restores them. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
+
+Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark and Light (default). The choice persists after reboot.
 
 Press Esc to open Settings. Up and Down select a row. Left and Right cycle options, and Enter advances or opens the selected row. Esc goes back. Preferences persist in internal flash, separate from the plain text.
 
