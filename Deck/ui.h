@@ -87,8 +87,10 @@ void drawMenu(){
   if(page==2){
     screen->setFont(u8g2_font_helvR10_tr);
     screen->drawStr(15,55,"Saved Bluetooth devices");
+    screen->drawStr(15,258,keyboards?"To add another, turn this one off, then press Pair.":"To add one, press Pair.");
     int n=prefs.getUChar("bonds",0);
     if(!n)screen->drawStr(15,92,"No saved keyboards yet.");
+
     for(int i=0;i<n&&i<6;i++){
       String name=prefs.getString(("peer"+String(i)).c_str(),"");
       screen->drawStr(15,86+30*i,name.c_str());
@@ -129,6 +131,28 @@ void buttonLabel(int x,const char* label){
   screen->drawTriangle(x,1,x-3,5,x+3,5);
   screen->drawStr(x-screen->getStrWidth(label)/2,21,label);
 }
+// Shown until a keyboard connects, so setup needs only the deck's buttons.
+void drawPairing(){
+  screen->setFont(u8g2_font_helvB12_tr);
+  if(passkey){
+    char code[8];
+    snprintf(code,sizeof code,"%06lu",(unsigned long)passkey);
+    screen->drawStr(24,72,"Type this code on the keyboard");
+    screen->setFont(u8g2_font_logisoso42_tn);
+    screen->drawStr((400-screen->getStrWidth(code))/2,158,code);
+    screen->setFont(u8g2_font_helvR12_tr);
+    screen->drawStr(24,214,"Then press Enter on the keyboard.");
+    return;
+  }
+  screen->drawStr(24,72,"Connect a Bluetooth keyboard");
+  screen->setFont(u8g2_font_helvR12_tr);
+  screen->drawStr(24,110,"1.  Put the keyboard in pairing mode.");
+  screen->drawStr(24,138,"2.  Wait for a six-digit code here.");
+  screen->drawStr(24,166,"3.  Type the code, then press Enter.");
+  screen->setFont(u8g2_font_helvR10_tr);
+  screen->drawStr(24,212,"It must support Bluetooth LE.");
+  screen->drawStr(24,236,"For a USB keyboard, hold Pair for one second.");
+}
 void draw(){
   screen->clearBuffer();
   const char* alert=saves.failures?"Save failed - Ctrl+S to retry":
@@ -136,7 +160,8 @@ void draw(){
     powerState.warning?"Low battery - connect power":
     editor.limit?"Not enough space for character":
     editor.body.size()==65536?"Draft full":nullptr;
-  if(focusMode && !page && mounted && !passkey && !offerRecovery){
+  bool setup=passkey||(pairing&&!keyboards&&!page&&mounted);
+  if(focusMode && !page && mounted && !setup && !offerRecovery){
     if(!alert&&bars==0)alert="Low battery";
     drawDraft(8,alert?260:284);
     if(alert){
@@ -149,12 +174,13 @@ void draw(){
   screen->setFont(u8g2_font_helvB08_tr);
   buttonLabel(164,page?"Back":"Menu");
   buttonLabel(211,"Power");
-  buttonLabel(258,selected?"Sleep":"Input");
+  buttonLabel(258,keyboards?"Sleep":"Pair");
   screen->setFont(u8g2_font_helvR08_tr);
-  screen->drawStr(10,18,selected?connection.load():"Tap BLE / Hold USB");
+  screen->drawStr(10,18,selected?connection.load():"Starting");
   drawBattery();
   screen->drawHLine(12,27,376);
-  if(page)drawMenu();
+  if(setup)drawPairing();
+  else if(page)drawMenu();
   else if(!mounted){
     screen->setFont(u8g2_font_helvR12_tr);
     screen->drawStr(24,138,storageError);
@@ -175,8 +201,8 @@ void draw(){
   screen->drawHLine(12,270,376);
   screen->setFont(u8g2_font_helvR08_tr);
   char status[80];
-  if(passkey)snprintf(status,sizeof status,"Type %06lu on keyboard + Enter",(unsigned long)passkey);
-  else if(alert)strcpy(status,alert);
+  if(alert)strcpy(status,alert);
+  else if(setup)strcpy(status,connection.load());
   else if(page)strcpy(status,page>=2?"Esc   Back        Hold Menu for shortcuts":"Up / Down   Select      Left / Right   Change      Esc   Done");
   else if(!mounted||offerRecovery)strcpy(status,"Esc  Settings     F1  Help");
   else{

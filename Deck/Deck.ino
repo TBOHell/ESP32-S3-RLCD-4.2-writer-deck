@@ -17,6 +17,7 @@ PowerState powerState;
 bool mounted=false,selected=false,sleepPending=false;
 bool recoveryReadFailed=false;
 uint32_t activity;
+bool serialOpen=true;
 
 #include "battery.h"
 #include "ui.h"
@@ -46,11 +47,27 @@ void setup(){
   activity=millis();
   draw();
 }
+// Bluetooth leaves serial open for flashing. USB host needs the same port.
+void startInput(int choice,bool pressed){
+  static bool started[3]{};
+  if(pressed){
+    prefs.putUChar("mode",choice);
+    page=returnPage=0;
+  }
+  if(pressed&&choice==1)pairRequested=std::max<uint32_t>(1,millis());
+  if(!started[choice]){
+    if(choice==2&&serialOpen){diagnostics.end();serialOpen=false;}
+    started[choice]=xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr)==pdPASS;
+    if(!started[choice]&&choice==2){diagnostics.begin(115200);serialOpen=true;}
+  }
+  selected|=started[choice];
+}
 void loop(){
   if(!keys){delay(500);return;}
   static uint32_t down=0;
   static const char* previous=nullptr;
   static uint32_t pin=0;
+  static bool wasPairing=false;
   bool refresh=false,save=false,sleepNow=false;
   uint32_t now=millis();
   static uint32_t lastSample=0;
@@ -80,32 +97,31 @@ void loop(){
   if(menuHeld&&armed&&now-menuEdge>=700){
     menuKey(58);refresh=true;armed=false;
   }
-  if(!powerState.stop && selected){
+  // Bluetooth is the first-boot default, so a new deck needs no other input.
+  static int mode=prefs.getUChar("mode",1);
+  int cmd=serialOpen&&diagnostics.available()?diagnostics.read():-1;
+  if(cmd=='?'){
+    mode=0;
+    diagnostics.printf("Writer Deck v3 | display init complete | draft %s | PSRAM %u bytes | battery %d mV | %s\n",
+                       mounted?"ready":storageError,ESP.getPsramSize(),batteryMV,connection.load());
+  }
+  if(!selected&&cmd=='T')testUnicode();
+  if(!selected&&cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();
+  if(!powerState.stop){
     if(!digitalRead(0)){if(!down)down=now;}
-    else if(down){sleepNow=now-down>=45;down=0;}
-  }else if(!powerState.stop){
-    static int mode=prefs.getUChar("mode",0);
-    int cmd=diagnostics.available()?diagnostics.read():-1;
-    if(cmd=='T')testUnicode();
-    if(cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();
-    if(cmd=='?'){
-      mode=0;
-      diagnostics.printf("Writer Deck v3 | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
-                         mounted?"ready":storageError,ESP.getPsramSize(),batteryMV);
-    }
-    if(!digitalRead(0)){if(!down)down=now;}
-    else if(down||(mode&&now-activity>=6000)){
-      if(!down||now-down>40){
-        int choice=down?(now-down>=900?2:1):mode;
-        if(choice!=mode)prefs.putUChar("mode",choice);
-        manualPairing=down&&choice==1;
-        diagnostics.end();
-        selected=xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr)==pdPASS;
-        if(!selected)diagnostics.begin(115200);
-        refresh=true;
-        activity=now;
-      }
+    else if(down){
+      Press press=rightButton(now-down,keyboards>0);
       down=0;
+      if(press==Press::Sleep)sleepNow=true;
+      else if(press!=Press::None){
+        startInput(press==Press::Usb?2:1,true);
+        activity=now;
+        refresh=true;
+      }
+    }else if(!selected&&mode&&now-activity>=6000){
+      startInput(mode,false);
+      activity=now;
+      refresh=true;
     }
   }
   Key k;
@@ -165,8 +181,8 @@ void loop(){
     if(mounted)SD_MMC.end();
     esp_deep_sleep_start();
   }
-  if(refresh||previous!=connection||pin!=passkey){
-    previous=connection;pin=passkey;draw();
+  if(refresh||previous!=connection||pin!=passkey||wasPairing!=pairing){
+    previous=connection;pin=passkey;wasPairing=pairing;draw();
   }
   delay(8);
 }

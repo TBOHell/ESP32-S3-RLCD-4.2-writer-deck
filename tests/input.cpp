@@ -9,6 +9,15 @@ int main() {
   assert(trustedLink(true,true,true));
   assert(!trustedLink(true,true,false) && !trustedLink(false,true,true));
 
+  // A deck with no saved keyboard can always pair; otherwise a press opens 90 s.
+  assert(pairingAllowed(0,0,5000000));
+  assert(!pairingAllowed(1,0,100) && pairingAllowed(1,100,90099) && !pairingAllowed(1,100,90100));
+  assert(pairingAllowed(1,UINT32_MAX-10,50) && pairingAllowed(1,101,100));
+  // The right button never sleeps a deck that has no keyboard.
+  assert(rightButton(44,false)==Press::None && rightButton(44,true)==Press::None);
+  assert(rightButton(45,false)==Press::Bluetooth && rightButton(900,false)==Press::Usb);
+  assert(rightButton(45,true)==Press::Sleep && rightButton(2000,true)==Press::Sleep);
+
   // Invalid reports are atomic; release clears held keys.
   memset(lastKeys,0,sizeof lastKeys);
   keys=0; dropped=false;

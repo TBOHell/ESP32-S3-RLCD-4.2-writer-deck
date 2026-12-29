@@ -5,8 +5,8 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 ## First session
 
 1. Insert a backed-up FAT32 microSD card while powered off. The firmware never formats it. Reserve the DECK directory for this application.
-2. Power up and wait for Ready. Tap BOOT to allow new BLE keyboard pairing for 90 seconds. Automatic BLE startup reconnects only to recognized bonds. To pair another device, restart and tap BOOT within six seconds. If a passkey appears, type it on the keyboard and press Enter. Manual pairing tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
-3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
+2. Power up. With no saved keyboard, the deck starts Bluetooth by itself after six seconds (or as soon as you tap the right button) and stays open for pairing. Put the keyboard in pairing mode, type the six-digit code shown on the screen and press Enter. No other keyboard or computer is needed. Later boots reconnect only to saved keyboards. To add another, make sure none is connected and tap the right button (Pair). That allows pairing for 90 seconds. Pairing tries nearby keyboards in discovery order, so pair in a controlled space. The keyboard must support Bluetooth LE. Bluetooth Classic is unsupported.
+3. Alternatively, disconnect the computer and run on battery. While no keyboard is connected, hold the right button for a second and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
 4. Type on a US-layout keyboard using Shift, Caps Lock, Tab, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
 5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
 
@@ -26,11 +26,11 @@ Facing the screen with USB on your right, the three arrows line up with the butt
 
 - Left (KEY) opens Menu, goes Back or wakes the deck from sleep. Hold for 0.7 seconds while awake to toggle Shortcuts.
 - Center (PWR) controls hardware power. Save before holding it to power off.
-- Right (BOOT) selects Input at startup. Tap for BLE or hold for a second for USB. Once selected, press and release to save and sleep.
+- Right (BOOT) is Pair while no keyboard is connected. Tap for Bluetooth or hold for a second for USB. Once a keyboard is connected it is Sleep. Press and release to save and sleep.
 
 ## Keyboard controls
 
-The first connection uses BOOT. Later boots reuse your last mode after six seconds. Tap or hold BOOT during that window to override it. A serial status query during startup pauses automatic selection for that boot.
+The deck starts your last input mode after six seconds, or Bluetooth on a new deck. Press the right button to change it at any time while no keyboard is connected. USB serial stays available for flashing in Bluetooth mode and closes in USB host mode. A serial status query during startup pauses automatic selection for that boot.
 
 Serif and Light are the defaults. Saved preferences take priority. Press F2 to hide the header, footer and menus while writing. F2 again restores them. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
 
