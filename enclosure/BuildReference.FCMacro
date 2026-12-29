@@ -1,0 +1,104 @@
+# Optional historical reconstruction. Edit the working model via Master Dimensions.
+from pathlib import Path
+import FreeCAD as A, FreeCADGui as G
+file = str(Path(__file__).resolve().with_name('WriterDeck-reference.FCStd'))
+if Path(file).exists():
+    raise FileExistsError(file)
+G.activateWorkbench('AssemblyWorkbench')
+import JointObject as J, CommandCreateView as E, UtilsAssembly as U
+log = print
+import re
+d=A.newDocument('WriterDeck')
+s=d.addObject('Spreadsheet::Sheet','Master')
+s.Label='Master Dimensions'
+data=[
+('CaseWidth',100,'Outside width'),('CaseHeight',77,'Outside height'),
+('FrontPlane',28,'Display face above rear surface'),('FloorSize',2.5,'Rear wall'),
+('FrontStack',4.10,'Front stack from calipers'),('SpacerGap',7.06,'Gap from calipers'),
+('GlassGap',.8,'Faceplate clearance'),('PlateSize',2,'Faceplate thickness'),
+('InsideWidth',94.4,'Cavity width'),('InsideHeight',71.8,'Cavity height'),
+('PitchAcross',85.5,'Horizontal screw spacing'),('PitchUp',62.1,'Vertical screw spacing'),
+('RowShift',.5,'Screw pattern offset up'),('PostRadius',4,'Post radius'),
+('BoreDia',3,'Through hole'),('HeadDia',6.3,'Head recess'),
+('SeatSize',2,'Material under screw head, verify'),
+('OpeningWidth',85.8,'Display aperture'),('OpeningHeight',64.6,'Display aperture'),
+('OffsetAcross','=-2.35 mm','Aperture center X'),('OffsetUp',.75,'Aperture center Y'),
+('TopSlot',38,'Provisional switch opening'),('SideSlot',27,'Provisional side openings'),
+('SlotBase',15,'Access opening bottom'),('SlotHeight',10,'Access opening height'),
+('CellDepth',23.72,'Measured to rear of cell'),
+('PostTop','=FrontPlane - FrontStack - SpacerGap','Calculated mounting height'),
+('LipTop','=FrontPlane + GlassGap','Calculated faceplate seat'),
+('CellGap','=FrontPlane - CellDepth - FloorSize','Calculated battery gap')]
+for col,w,title in zip('ABC',[155,110,340],['Writer Deck','Value','Green inputs  /  blue results']):
+ s.setColumnWidth(col,w);s.set(col+'1',title)
+s.setBackground('A1:C1',(.13,.25,.31));s.setForeground('A1:C1',(1.,1.,1.))
+for i,(name,val,desc) in enumerate(data,2):
+ n=str(i);s.set('A'+n,name);s.set('C'+n,desc)
+ s.set('B'+n,str(val) if isinstance(val,str) else str(val)+' mm')
+ s.setAlias('B'+n,name)
+s.setBackground('B2:B27',(.73,.93,.86));s.setBackground('B28:B30',(.77,.88,.98))
+d.recompute()
+def bind(o,k,v):
+ if isinstance(v,str):
+  o.setExpression(k,re.sub(r'\b[A-Z][a-zA-Z]+',lambda m:'Master.'+m[0],v))
+ elif k.startswith('Placement'):
+  p=o.Placement;setattr(p.Base,k[-1],v);o.Placement=p
+ else:setattr(o,k,v)
+def place(o,x,y,z):
+ for k,v in zip('xyz',[x,y,z]):bind(o,'Placement.Base.'+k,v)
+def box(label,w,h,z,t,r=0,x='0 mm',y='0 mm'):
+ o=d.addObject('Part::Box','Block');o.Label=label
+ for key,val in zip(['Length','Width','Height'],[w,h,t]):bind(o,key,val)
+ place(o,f'({x}) - ({w}) / 2',f'({y}) - ({h}) / 2',z)
+ if not r:return o
+ d.recompute()
+ f=d.addObject('Part::Fillet','Round');f.Base=o
+ f.Edges=[(i,r,r) for i,e in enumerate(o.Shape.Edges,1) if e.BoundBox.ZLength>.01]
+ f.Label=label+' rounds';o.Visibility=False
+ return f
+def cyl(label,r,z,t,x,y):
+ o=d.addObject('Part::Cylinder','Cylinder');o.Label=label
+ bind(o,'Radius',r);bind(o,'Height',t);place(o,x,y,z)
+ return o
+def combine(label,a,b,join=False):
+ typ='Fuse' if join else 'Cut'
+ o=d.addObject('Part::'+typ,typ);o.Label=label
+ o.Base=a;o.Tool=b;o.Refine=True;a.Visibility=b.Visibility=False
+ return o
+body=combine('Tray',box('Outside','CaseWidth','CaseHeight',0,'LipTop',6),
+ box('Cavity','InsideWidth','InsideHeight','FloorSize','LipTop',2))
+for x in ['-PitchAcross / 2','PitchAcross / 2']:
+ for y in ['RowShift - PitchUp / 2','RowShift + PitchUp / 2']:
+  body=combine('Add post',body,cyl('Post','PostRadius','FloorSize - 0.5 mm','PostTop - FloorSize + 0.5 mm',x,y),True)
+  body=combine('Recess',body,cyl('Head','HeadDia / 2',-1,'PostTop - SeatSize + 1 mm',x,y))
+  body=combine('Drill',body,cyl('Screw','BoreDia / 2',0,'LipTop',x,y))
+body=combine('Controls',body,box('Switch access','TopSlot','10 mm','SlotBase','SlotHeight',2,y='CaseHeight / 2'))
+for sign in ['-','']:
+ body=combine('Side access',body,box('Port','10 mm','SideSlot','SlotBase','SlotHeight',2,x=sign+'CaseWidth / 2'))
+face=box('Bezel','CaseWidth','CaseHeight','LipTop','PlateSize',6)
+for x in ['-29 mm','29 mm']:
+ for sign in ['-','']:
+  face=combine('Locate',face,box('Tab','13 mm','0.8 mm','LipTop - 2 mm',2.2,x=x,y=sign+'(InsideHeight / 2 - 0.65 mm)'),True)
+face=combine('Screen',face,box('Aperture','OpeningWidth','OpeningHeight','LipTop - 1 mm','PlateSize + 2 mm',.6,'OffsetAcross','OffsetUp'))
+d.recompute()
+log('shapes',body.Shape.Volume,face.Shape.Volume,s.get('B30'))
+asm=d.addObject('Assembly::AssemblyObject','Assembly')
+jg=asm.newObject('Assembly::JointGroup','Joints')
+links=[]
+for o,label,color in [(body,'Rear shell',(.21,.26,.29)),(face,'Faceplate',(.92,.85,.69))]:
+ o.Label=label+' geometry';o.ViewObject.ShapeColor=color;o.Visibility=False
+ l=asm.newObject('App::Link','Component');l.LinkedObject=o;l.Label=label;l.Visibility=True;links.append(l)
+d.recompute()
+g=jg.newObject('App::FeaturePython','GroundedJoint');J.GroundedJoint(g,links[0]);J.ViewProviderGroundedJoint(g.ViewObject)
+j=jg.newObject('App::FeaturePython','Joint');J.Joint(j,0);J.ViewProviderJoint(j.ViewObject)
+j.Reference1=(links[0],['','']);j.Reference2=(links[1],['','']);j.Label='Fixed faceplate alignment'
+jg.Visibility=False
+ev=U.getViewGroup(asm).newObject('App::FeaturePython','ExplodedView')
+E.ExplodedView(ev);E.ViewProviderExplodedView(ev.ViewObject);ev.Label='Exploded view - faceplate'
+m=asm.newObject('App::FeaturePython','Move');E.ExplodedViewStep(m,0);E.ViewProviderExplodedViewStep(m.ViewObject)
+m.References=(asm,[links[1].Name+'.']);m.MovementTransform=A.Placement(A.Vector(0,0,32),A.Rotation())
+ev.Group=[m]
+d.recompute()
+view=G.activeDocument().activeView();view.viewAxonometric();view.fitAll()
+
+d.saveAs(file)
