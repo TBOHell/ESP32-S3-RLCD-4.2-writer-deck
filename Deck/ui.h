@@ -79,20 +79,27 @@ void drawDraft(){
     start=end;
   }
 }
+// Front view, USB on the right. V2 centers: (36.25 + 10*n - 1.5) * 400 / 84.8.
+void buttonLabel(int x,const char* label){
+  screen->drawTriangle(x,1,x-3,5,x+3,5);
+  screen->drawStr(x-screen->getStrWidth(label)/2,21,label);
+}
 void draw(){
   screen->clearBuffer();
-  screen->setFont(u8g2_font_helvB10_tr);
-  screen->drawStr(13,19,page==2?"Keyboards":page?"Settings":"Draft");
+  screen->setFont(u8g2_font_helvB08_tr);
+  buttonLabel(164,page?"Back":"Menu");
+  buttonLabel(211,"Power");
+  buttonLabel(258,selected?"Sleep":"Input");
   screen->setFont(u8g2_font_helvR08_tr);
-  rightText(296,18,connection);
+  screen->drawStr(10,18,selected?connection:"Tap BLE / Hold USB");
   drawBattery();
   screen->drawHLine(12,27,376);
   if(page)drawMenu();
   else if(!mounted){
     screen->setFont(u8g2_font_helvR12_tr);
-    screen->drawStr(42,144,"Insert a FAT32 microSD card and reset.");
+    screen->drawStr(42,144,"Insert a FAT32 card and restart.");
     screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(42,174,"Settings are available without a card.");
+    screen->drawStr(42,174,"Settings work without a card.");
   }else drawDraft();
   screen->drawHLine(12,270,376);
   screen->setFont(u8g2_font_helvR08_tr);

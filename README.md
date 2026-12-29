@@ -8,9 +8,17 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 2. Power up and wait for Ready. Tap BOOT to scan for a BLE HID keyboard in pairing mode. If a passkey appears, type it on the keyboard and press Enter. Scanning tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
 3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
 4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
-5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press RESET to wake. The display and other board components can still draw power.
+5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
 
 The single document is /DECK/DRAFT.TXT, up to 65536 bytes of printable ASCII and LF newlines. Existing files outside that format block editing. The saved draft is read back from NEW.TMP before rotation. OLD.BAK holds the previous version. If the main file is missing on startup, the backup takes priority. An isolated NEW.TMP needs manual recovery. Copy all three files off the card before troubleshooting. FAT updates can still be interrupted by power loss.
+
+## Top buttons
+
+Facing the screen with USB on your right, the three arrows line up with the button centers in the [V2 drawing](https://docs.waveshare.com/ESP32-S3-RLCD-4.2).
+
+- Left (KEY) opens Menu, goes Back or wakes the deck from sleep.
+- Center (PWR) controls hardware power. Save before holding it to power off.
+- Right (BOOT) selects Input at startup. Tap for BLE or hold for a second for USB. Once selected, press and release to save and sleep.
 
 ## Keyboard controls
 

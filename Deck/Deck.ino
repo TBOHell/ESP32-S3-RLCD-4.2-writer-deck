@@ -18,6 +18,7 @@ uint32_t activity,changed,attempt;
 void setup(){
   diagnostics.begin(115200);
   pinMode(0,INPUT_PULLUP);
+  pinMode(18,INPUT_PULLUP);
   keys=xQueueCreate(128,sizeof(Key));
   lcd.begin(0,U8G2_R1);
   screen=lcd.getU8g2();
@@ -36,7 +37,18 @@ void loop(){
   uint32_t now=millis();
   static uint32_t lastSample=0;
   if(now-lastSample>=5000){lastSample=now;refresh=readBattery();}
-  if(!selected){
+  static bool menuHeld=true;
+  static uint32_t menuEdge=0;
+  bool pressed=!digitalRead(18);
+  if(pressed!=menuHeld && now-menuEdge>=45){
+    menuHeld=pressed;
+    menuEdge=now;
+    if(pressed){menuKey(41);refresh=true;activity=now;}
+  }
+  if(selected){
+    if(!digitalRead(0)){if(!down)down=now;}
+    else if(down){sleepNow=now-down>=45;down=0;}
+  }else{
     static int mode=prefs.getUChar("mode",0);
     if(diagnostics.available() && diagnostics.read()=='?'){
       mode=0;
@@ -49,6 +61,7 @@ void loop(){
         int choice=down?(now-down>=900?2:1):mode;
         if(choice!=mode)prefs.putUChar("mode",choice);
         selected=true;
+        refresh=true;
         diagnostics.end();
         activity=now;
         xTaskCreate(choice==2?usbTask:bleTask,"keyboard",8192,nullptr,4,nullptr);
@@ -81,11 +94,14 @@ void loop(){
     failed=dirty=!saveDraft();
     refresh=true;
   }
-  if(sleepNow&&!dirty&&digitalRead(0)){
+  if(sleepNow&&!dirty&&digitalRead(0)&&digitalRead(18)){
     if(mounted)SD_MMC.end();
     screen->clearBuffer();
     screen->setFont(u8g2_font_8x13_tf);
-    screen->drawStr(75,150,"Sleeping - RESET to wake");
+    buttonLabel(164,"Wake");
+    buttonLabel(211,"Power");
+    screen->drawStr(96,150,"Sleeping - press Wake");
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_18,0);
     screen->sendBuffer();
     esp_deep_sleep_start();
   }
