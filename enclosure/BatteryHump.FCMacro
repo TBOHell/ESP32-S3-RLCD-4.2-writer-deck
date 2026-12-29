@@ -1,0 +1,88 @@
+# One-time migration of the flat WriterDeck model. Save manually after inspection.
+import FreeCAD as A, FreeCADGui as G
+
+def add_hump(d):
+    s=d.Master
+    assert d.getObject('BatteryEnvelope') is None and s.getContents('A31')==''
+    data=[
+        ('BackRise','11.9 mm','Depth removed from flat rear'),
+        ('HolderAcross','79 mm','Estimated holder width'),
+        ('HolderTall','21.6 mm','Estimated holder height'),
+        ('HolderDown','18.4 mm','Battery axis below center'),
+        ('HolderPlay','1.25 mm','Allowance around holder'),
+        ('HumpWall','2.3 mm','Pocket side wall'),
+        ('BatteryPlay','1.78 mm','Clearance behind cell'),
+        ('TabPlay','0.25 mm','Tab to shell clearance'),
+        ('MainDepth','=LipTop + PlateSize - BackRise','Thin section with bezel'),
+        ('FullDepth','=LipTop + PlateSize','Depth over cell'),
+        ('PocketWidth','=HolderAcross + 2 * HolderPlay','Recess width'),
+        ('PocketHeight','=HolderTall + 2 * HolderPlay','Recess height')]
+    for i,(alias,value,note) in enumerate(data,31):
+        n=str(i)
+        s.set('A'+n,alias);s.set('B'+n,value);s.setAlias('B'+n,alias);s.set('C'+n,note)
+    s.setBackground('B31:B38',(.73,.93,.86));s.setBackground('B39:B42',(.77,.88,.98))
+    s.set('B4','=CellDepth + FloorSize + BatteryPlay')
+    s.setBackground('B4',(.77,.88,.98))
+    s.set('C4','Calculated front plane')
+    d.recompute()
+    def z(o,base,height):
+        o.setExpression('Placement.Base.z',base)
+        o.setExpression('Height',height)
+    def rounded(name,width,height,base,depth,r,roll):
+        b=d.addObject('Part::Box',name)
+        b.setExpression('Length',width);b.setExpression('Width',height)
+        b.setExpression('Placement.Base.x','-Length / 2')
+        b.setExpression('Placement.Base.y','-Master.HolderDown - Width / 2')
+        z(b,base,depth)
+        d.recompute()
+        f=d.addObject('Part::Fillet',name+'Corners');f.Base=b
+        f.Edges=[(i,r,r) for i,e in enumerate(b.Shape.Edges,1) if e.BoundBox.ZLength>.01]
+        b.Visibility=False;f.Visibility=False;d.recompute()
+        if not roll:return f
+        a=d.addObject('Part::Fillet',name+'Shoulder');a.Base=f
+        a.Edges=[(i,roll,roll) for i,e in enumerate(f.Shape.Edges,1) if abs(e.BoundBox.ZMax-f.Shape.BoundBox.ZMin)<.001]
+        a.Visibility=False;d.recompute()
+        return a
+    outer=rounded('BatteryHump','Master.PocketWidth + 2 * Master.HumpWall','Master.PocketHeight + 2 * Master.HumpWall','0 mm','Master.BackRise + 1 mm',8.3,7.5)
+    inner=rounded('BatteryPocket','Master.PocketWidth','Master.PocketHeight','Master.FloorSize','Master.BackRise + 1 mm',6,5)
+    holder=rounded('Holder','Master.HolderAcross','Master.HolderTall','Master.FrontPlane - 21 mm','16 mm',3.5,0)
+    cell=d.addObject('Part::Cylinder','BatteryCell')
+    cell.Radius=9.25;cell.Height=65
+    cell.Placement=A.Placement(A.Vector(-32.5,0,0),A.Rotation(A.Vector(0,1,0),90))
+    cell.setExpression('Placement.Base.y','-Master.HolderDown')
+    cell.setExpression('Placement.Base.z','Master.FrontPlane - Master.CellDepth + Radius')
+    group=d.addObject('App::DocumentObjectGroup','BatteryEnvelope')
+    group.Label='Fit references - estimated holder and cell'
+    for o,c in [(cell,(.95,.36,.56)),(holder,(.45,.66,.78))]:
+        group.addObject(o);o.ViewObject.ShapeColor=c;o.Visibility=False
+    holder.ViewObject.Transparency=70
+    group.Visibility=False
+    z(d.Block,'Master.BackRise','Master.LipTop - Master.BackRise')
+    z(d.Block001,'Master.BackRise + Master.FloorSize','Master.LipTop')
+    for o in [d.Cylinder,d.Cylinder003,d.Cylinder006,d.Cylinder009]:
+        z(o,'Master.BackRise','Master.PostTop - Master.BackRise')
+    for i in range(6,10):
+        o=d.getObject('Block%03d'%i)
+        sign='-' if o.Placement.Base.y<0 else ''
+        o.setExpression('Placement.Base.y',sign+'(Master.InsideHeight / 2 - Master.TabPlay - Width / 2) - Width / 2')
+    for typ,name,base,tool in [('Fuse','RaisedBack',d.Round,outer),('Fuse','CavityAndPocket',d.Round001,inner)]:
+        o=d.addObject('Part::'+typ,name);o.Base=base;o.Tool=tool;o.Refine=True;o.Visibility=False
+    d.Cut.Base=d.RaisedBack;d.Cut.Tool=d.CavityAndPocket
+    d.recompute()
+    a,b=d.Component.Shape,d.Component001.Shape
+    assert not [o.Name for o in d.Objects if 'Invalid' in o.State]
+    assert a.isValid() and b.isValid() and len(a.Solids)==len(b.Solids)==1
+    for other in (b,holder.Shape,cell.Shape):
+        assert a.common(other).Volume<.0001, (a.common(other).Volume,other.BoundBox)
+    return a.Volume, a.distToShape(cell.Shape)[0], a.distToShape(holder.Shape)[0]
+
+if __name__=='__main__':
+    doc=A.ActiveDocument
+    assert doc and doc.FileName.endswith('/WriterDeck.FCStd')
+    doc.openTransaction('Rounded battery compartment')
+    try:
+        print(add_hump(doc))
+        doc.commitTransaction()
+    except Exception:
+        doc.abortTransaction()
+        raise
