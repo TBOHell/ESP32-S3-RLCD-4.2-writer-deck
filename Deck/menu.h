@@ -1,0 +1,26 @@
+#pragma once
+bool menuKey(int k){
+  if(k==58){
+    if(page==3)page=returnPage;
+    else{returnPage=page;page=3;}
+    return true;
+  }
+  if(page==3){if(k==41||k==40||k==80)page=returnPage;return true;}
+  if(k==41){page=page==2?1:1-page;return true;}
+  if(!page)return false;
+  if(page==2){if(k==40||k==80)page=1;return true;}
+  if(k==81)selection=(selection+1)%9;
+  if(k==82)selection=(selection+8)%9;
+  if(k==40||k==79||k==80){
+    if(selection==8){returnPage=1;page=3;}
+    else if(selection==7)page=2;
+    else if(selection==6){light=!light;prefs.putBool("light",light);}
+    else{
+      int n=counts[selection];
+      settings[selection]=(settings[selection]+(k==80?n-1:1))%n;
+      prefs.putBytes("style",settings,sizeof settings);
+      setType();
+    }
+  }
+  return true;
+}

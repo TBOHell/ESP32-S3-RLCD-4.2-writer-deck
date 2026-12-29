@@ -1,0 +1,49 @@
+#include "mock_controls.h"
+int main(){
+  for(int i=0;i<16;i++){
+    assert(sleepReady(i&1,i&2,i&4,i&8)==(i==1));
+    assert(trustedLink(i&1,i&2,i&4)==((i&7)==7));
+  }
+  std::mt19937 rng(7841);
+  uint8_t packet[8]={0,0,4,4};
+  report(packet,8);
+  printf("Repeated key in one report generated %d event(s)\n",keys);
+  bool unique=keys==1;
+  report(packet,8);
+  assert(keys==1);
+  Editor e;
+  Layout l;
+  for(auto &w:l.width)w=1+rng()%20;
+  int actions[]={41,40,58,79,80,81,82};
+  for(int i=0;i<100000;i++){
+    menuKey(actions[rng()%7]);
+    assert(page>=0&&page<=3&&selection>=0&&selection<9);
+    for(int j=0;j<6;j++)assert(settings[j]<counts[j]);
+    for(auto &b:packet)b=rng();
+    packet[1]=0;
+    int before=keys;
+    size_t n=rng()%16;
+    report(packet,n);
+    if(n!=8)assert(keys==before);
+    assert(keys-before<=6);
+    if(i%500==0)e=Editor{};
+    int code=rng()%85;
+    e.key(code,rng()%4);
+    l.stride=19+4*(rng()%3)+5*(rng()%2);
+    if(code==81||code==82)e.pos=l.vertical(e.body,e.pos,code==82);
+    assert(e.pos<=e.body.size());
+    auto line=l.top(e.body,e.pos);
+    assert(line<=e.pos);
+    for(int j=0;j<232/l.stride;j++)line=l.next(e.body,line);
+    assert(line>e.pos);
+    adc=rng()%3101;
+    readBattery();
+    assert(bars>=-1&&bars<=4);
+  }
+  assert(dropped);
+  e.body.assign(65536,'\n');e.pos=e.body.size();
+  assert(!e.key(4,0));
+  assert(l.vertical(e.body,e.pos,true)==65535);
+  printf("100000 randomized rounds passed\n");
+  return !unique;
+}

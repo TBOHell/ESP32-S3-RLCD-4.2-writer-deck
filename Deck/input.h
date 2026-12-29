@@ -1,22 +1,15 @@
 #pragma once
 #include <NimBLEDevice.h>
+#include <atomic>
+#include "policy.h"
 #include <Preferences.h>
 #include "usb/hid_host.h"
 struct Key {uint8_t code,mods;};
 QueueHandle_t keys;
-volatile bool dropped=false;
-const char* volatile connection="Tap BOOT: BLE   Hold: USB";
-volatile uint32_t passkey=0;
-uint8_t lastKeys[6];
-void report(uint8_t* b,size_t n){
-  if(n!=8 || b[1])return;
-  for(int i=2;i<8;i++){
-    if(b[i]<4 || memchr(lastKeys,b[i],6))continue;
-    Key key{b[i],b[0]};
-    if(!xQueueSend(keys,&key,0)) dropped=true;
-  }
-  memcpy(lastKeys,b+2,6);
-}
+std::atomic<bool> dropped{false};
+std::atomic<const char*> connection{"Starting"};
+std::atomic<uint32_t> passkey{0};
+#include "reports.h"
 void usbEvent(hid_host_device_handle_t d,hid_host_interface_event_t e,void*){
   if(e==HID_HOST_INTERFACE_EVENT_DISCONNECTED){
     hid_host_device_close(d);
@@ -75,6 +68,7 @@ void bleTask(void*){
   auto scan=NimBLEDevice::getScan();
   scan->setActiveScan(true);
   auto client=NimBLEDevice::createClient();
+  if(!client){connection="BLE unavailable";vTaskDelete(nullptr);return;}
   client->setClientCallbacks(&pairing,false);
   for(;;){
     connection="BLE scanning";
@@ -86,7 +80,17 @@ void bleTask(void*){
       if(!client->connect(dev))continue;
       bool secured=client->secureConnection();
       passkey=0;
-      auto svc=secured?client->getService("1812"):nullptr;
+      if(!secured||!client->isConnected()){
+        client->disconnect();
+        break;
+      }
+      auto info=client->getConnInfo();
+      if(!trustedLink(secured,info.isEncrypted(),info.isAuthenticated())){
+        connection="Pairing failed";
+        client->disconnect();
+        break;
+      }
+      auto svc=client->getService("1812");
       bool ready=false;
       memset(lastKeys,0,6);
       if(svc){

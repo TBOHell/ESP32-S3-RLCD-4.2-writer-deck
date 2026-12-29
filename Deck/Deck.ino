@@ -74,7 +74,8 @@ void loop(){
     }
   }
   Key k;
-  while(xQueueReceive(keys,&k,0)){
+  for(int batch=0;batch<32&&xQueueReceive(keys,&k,0);batch++){
+    sleepNow=false;
     activity=now;
     refresh=true;
     if(menuKey(k.code)||!mounted)continue;
@@ -98,7 +99,7 @@ void loop(){
     failed=dirty=!saveDraft();
     refresh=true;
   }
-  if(sleepNow&&!dirty&&digitalRead(0)&&digitalRead(18)){
+  if(sleepReady(sleepNow,dirty,uxQueueMessagesWaiting(keys)!=0,!digitalRead(0)||!digitalRead(18))){
     if(mounted)SD_MMC.end();
     screen->clearBuffer();
     screen->setFont(u8g2_font_8x13_tf);

@@ -52,15 +52,15 @@ Uploading replaces installed firmware. Back up the factory image first. With the
 arduino-cli upload -b esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=huge_app,PSRAM=opi --input-dir build -p /dev/ttyACM0 Deck
 ```
 
-Run native editor and mock card tests with a C++17 compiler.
+## Simulation tests
 
-```sh
-for test in editor storage layout; do
-  c++ -std=c++17 tests/$test.cpp -o /tmp/$test-test && /tmp/$test-test || exit 1
-done
-```
+Run `tests/run.sh` with a C++17 compiler supporting UndefinedBehaviorSanitizer. Set CXX to a compiler path if needed. No hardware or SD card is touched.
 
-Before selecting a keyboard mode, send a single ? over the native USB serial port at 115200 baud to check display initialization, draft availability and detected PSRAM. The response omits document contents.
+The deterministic stress test exercises 100,000 rounds of editing, line wrapping, menu navigation, battery readings and HID input. The in-memory card tests inject operation failures across six file sizes up to 64 KiB and simulate reopening the draft. They also check corrupted readback, isolated temporary files and all 256 possible single-byte values. The mock assumes each rename is atomic. Physical power loss during a FAT sector write, hardware timing and actual Bluetooth pairing need separate tests.
+
+## Trust and recovery
+
+BLE input requires an authenticated and encrypted connection. Keyboards limited to unauthenticated pairing may fail. Pair only your own keyboard. USB keyboards are trusted, and anyone with physical access can read the plain text on the card, including OLD.BAK. Keep independent backups. A failed save blocks sleep. If an input overflow appears, review the text for missed characters before continuing.
 
 ## Hardware verification still needed
 

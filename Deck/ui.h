@@ -32,31 +32,7 @@ void initUI(){
   for(int i=0;i<6;i++)settings[i]%=counts[i];
   setType();
 }
-bool menuKey(int k){
-  if(k==58){
-    if(page==3)page=returnPage;
-    else{returnPage=page;page=3;}
-    return true;
-  }
-  if(page==3){if(k==41||k==40||k==80)page=returnPage;return true;}
-  if(k==41){page=page==2?1:1-page;return true;}
-  if(!page)return false;
-  if(page==2){if(k==40||k==80)page=1;return true;}
-  if(k==81)selection=(selection+1)%9;
-  if(k==82)selection=(selection+8)%9;
-  if(k==40||k==79||k==80){
-    if(selection==8){returnPage=1;page=3;}
-    else if(selection==7)page=2;
-    else if(selection==6){light=!light;prefs.putBool("light",light);}
-    else{
-      int n=counts[selection];
-      settings[selection]=(settings[selection]+(k==80?n-1:1))%n;
-      prefs.putBytes("style",settings,sizeof settings);
-      setType();
-    }
-  }
-  return true;
-}
+#include "menu.h"
 void rightText(int x,int y,const char* text){
   screen->drawStr(x-screen->getStrWidth(text),y,text);
 }
@@ -123,7 +99,7 @@ void draw(){
   buttonLabel(211,"Power");
   buttonLabel(258,selected?"Sleep":"Input");
   screen->setFont(u8g2_font_helvR08_tr);
-  screen->drawStr(10,18,selected?connection:"Tap BLE / Hold USB");
+  screen->drawStr(10,18,selected?connection.load():"Tap BLE / Hold USB");
   drawBattery();
   screen->drawHLine(12,27,376);
   if(page)drawMenu();
