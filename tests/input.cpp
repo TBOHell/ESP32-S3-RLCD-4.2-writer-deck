@@ -13,6 +13,8 @@ int main() {
   assert(pairingAllowed(0,0,5000000));
   assert(!pairingAllowed(1,0,100) && pairingAllowed(1,100,90099) && !pairingAllowed(1,100,90100));
   assert(pairingAllowed(1,UINT32_MAX-10,50) && pairingAllowed(1,101,100));
+  // A connected computer is never dropped for USB host mode.
+  assert(inputMode(2,true)==1 && inputMode(2,false)==2 && inputMode(1,true)==1);
   // The right button never sleeps a deck that has no keyboard.
   assert(rightButton(44,false)==Press::None && rightButton(44,true)==Press::None);
   assert(rightButton(45,false)==Press::Bluetooth && rightButton(900,false)==Press::Usb);

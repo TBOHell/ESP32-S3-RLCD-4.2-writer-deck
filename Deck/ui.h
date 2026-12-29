@@ -151,7 +151,7 @@ void drawPairing(){
   screen->drawStr(24,166,"3.  Type the code, then press Enter.");
   screen->setFont(u8g2_font_helvR10_tr);
   screen->drawStr(24,212,"It must support Bluetooth LE.");
-  screen->drawStr(24,236,"For a USB keyboard, hold Pair for one second.");
+  screen->drawStr(24,236,"USB keyboard: unplug any computer, then hold Pair.");
 }
 void draw(){
   screen->clearBuffer();

@@ -47,13 +47,14 @@ void setup(){
   activity=millis();
   draw();
 }
-// Bluetooth leaves serial open for flashing. USB host needs the same port.
+// Never drop a connected computer: USB host mode waits until it is unplugged.
 void startInput(int choice,bool pressed){
   static bool started[3]{};
   if(pressed){
     prefs.putUChar("mode",choice);
     page=returnPage=0;
   }
+  choice=inputMode(choice,serialOpen&&HWCDC::isPlugged());
   if(pressed&&choice==1)pairRequested=std::max<uint32_t>(1,millis());
   if(!started[choice]){
     if(choice==2&&serialOpen){diagnostics.end();serialOpen=false;}

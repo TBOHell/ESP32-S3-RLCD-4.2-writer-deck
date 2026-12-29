@@ -9,6 +9,8 @@ inline bool trustedLink(bool secure,bool encrypted,bool authenticated){
 inline bool pairingAllowed(int bonds,uint32_t opened,uint32_t now){
   return !bonds||(opened&&int32_t(now-opened)<90000);
 }
+// A computer and a USB keyboard need the same port. The computer keeps it.
+inline int inputMode(int choice,bool computer){return choice==2&&computer?1:choice;}
 enum class Press{None,Sleep,Bluetooth,Usb};
 // The right button sleeps only while a keyboard is connected.
 inline Press rightButton(uint32_t held,bool keyboard){

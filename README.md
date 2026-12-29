@@ -30,7 +30,7 @@ Facing the screen with USB on your right, the three arrows line up with the butt
 
 ## Keyboard controls
 
-The deck starts your last input mode after six seconds, or Bluetooth on a new deck. Press the right button to change it at any time while no keyboard is connected. USB serial stays available for flashing in Bluetooth mode and closes in USB host mode. A serial status query during startup pauses automatic selection for that boot.
+The deck starts your last input mode after six seconds, or Bluetooth on a new deck. Press the right button to change it at any time while no keyboard is connected. USB serial stays connected while a computer is plugged in, so the board can be flashed at any time it is awake. USB host mode needs the same port, so it starts only with no computer attached. If one is attached, the deck uses Bluetooth instead. A serial status query during startup pauses automatic selection for that boot.
 
 Serif and Light are the defaults. Saved preferences take priority. Press F2 to hide the header, footer and menus while writing. F2 again restores them. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
 
