@@ -70,14 +70,17 @@ bool readText(const char* path){
   return true;
 }
 
-bool loadDraft(){
-  recovered[0]=0;
-  offerRecovery=false;
+bool mountCard(){
   storageError="SD mount failed";
   if(!SD_MMC.setPins(38,21,39)||!SD_MMC.begin("/sdcard",true,false))return false;
   storageError="DECK folder or recovery error";
-  if(!SD_MMC.exists("/DECK")&&!SD_MMC.mkdir("/DECK"))return false;
-  if(!preserveTemp())return false;
+  return SD_MMC.exists("/DECK")||SD_MMC.mkdir("/DECK");
+}
+
+bool loadDraft(){
+  recovered[0]=0;
+  offerRecovery=false;
+  if(!mountCard()||!preserveTemp())return false;
   if(!SD_MMC.exists(draft)&&SD_MMC.exists(backup)&&!SD_MMC.rename(backup,draft))return false;
   if(SD_MMC.exists(draft))return readText(draft);
   crlf=bom=false;
@@ -106,6 +109,12 @@ bool commitDraft(std::string_view data){
     if(!SD_MMC.rename(draft,backup))return false;
   }
   return SD_MMC.rename(temp,draft);
+}
+// A card that was pulled out and put back needs a fresh mount before it works.
+bool commitOrRemount(std::string_view data){
+  if(commitDraft(data))return true;
+  SD_MMC.end();
+  return mountCard()&&commitDraft(data);
 }
 
 void encodeDraft(std::string& out){

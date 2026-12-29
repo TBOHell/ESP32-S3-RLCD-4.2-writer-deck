@@ -13,7 +13,6 @@ private:
   int _rst;
   SPIClass *_spi = nullptr;
   U8G2 u8g2_wrapper;
-  uint8_t *_my_buf = nullptr;
 
   void _cmd(uint8_t cmd);
   void _data(const uint8_t *data, size_t len);

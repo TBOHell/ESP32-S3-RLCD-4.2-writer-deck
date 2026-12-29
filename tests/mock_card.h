@@ -32,17 +32,19 @@ struct File{
   void close(){}
 };
 struct Card{
+  bool inserted=true,mounted=true;
   bool setPins(int,int,int){return true;}
-  bool begin(const char*,bool,bool){return true;}
+  bool begin(const char*,bool,bool){return mounted=inserted;}
+  void end(){mounted=false;}
   bool mkdir(const char*){return true;}
   bool exists(const char* p){return files.count(p);}
   bool remove(const char* p){return !fail()&&files.erase(p);}
   bool rename(const char* a,const char* b){
-    if(fail()||!exists(a)||exists(b))return false;
+    if(!mounted||fail()||!exists(a)||exists(b))return false;
     files[b]=files[a];return files.erase(a);
   }
   File open(const char* p,bool write=false){
-    if(fail())return {nullptr};
+    if(!mounted||fail())return {nullptr};
     if(write)files[p].clear();
     return {exists(p)?&files[p]:nullptr};
   }

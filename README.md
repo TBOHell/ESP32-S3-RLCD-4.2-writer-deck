@@ -8,7 +8,7 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 2. Power up. With no saved keyboard, the deck starts Bluetooth by itself after six seconds (or as soon as you tap the right button) and stays open for pairing. Put the keyboard in pairing mode, type the six-digit code shown on the screen and press Enter. No other keyboard or computer is needed. Later boots reconnect only to saved keyboards. To add another, make sure none is connected and tap the right button (Pair). That allows pairing for 90 seconds. Pairing tries nearby keyboards in discovery order, so pair in a controlled space. The keyboard must support Bluetooth LE. Bluetooth Classic is unsupported.
 3. Alternatively, disconnect the computer and run on battery. While no keyboard is connected, hold the right button for a second and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
 4. Type on a US-layout keyboard using Shift, Caps Lock, Tab, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. Bluetooth keyboards are read using their own report description; USB keyboards must support standard eight-byte boot reports. Hold Backspace to keep erasing. Other keys do not repeat.
-5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
+5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for the dot at the bottom left to disappear before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
 
 ## Saving and interrupted writes
 
@@ -22,7 +22,9 @@ At startup a leftover NEW.TMP is preserved under the first available filename fr
 
 ## Top buttons
 
-Facing the screen with USB on your right, the three arrows line up with the button centers in the [V2 drawing](https://docs.waveshare.com/ESP32-S3-RLCD-4.2).
+Facing the screen with USB on your right, the three short lines at the top edge line up with the button centers in the [V2 drawing](https://docs.waveshare.com/ESP32-S3-RLCD-4.2).
+
+While you write with a keyboard connected, the button names are hidden. They return in Settings and whenever no keyboard is connected.
 
 - Left (KEY) opens Menu, goes Back or wakes the deck from sleep. Hold for 0.7 seconds while awake to toggle Shortcuts.
 - Center (PWR) controls hardware power. Save before holding it to power off.
@@ -32,7 +34,7 @@ Facing the screen with USB on your right, the three arrows line up with the butt
 
 The deck starts your last input mode after six seconds, or Bluetooth on a new deck. Press the right button to change it at any time while no keyboard is connected. USB serial stays connected while a computer is plugged in, so the board can be flashed at any time it is awake. USB host mode needs the same port, so it starts only with no computer attached. If one is attached, the deck uses Bluetooth instead. A serial status query during startup pauses automatic selection for that boot.
 
-Serif and Light are the defaults. Saved preferences take priority. Press F2 to hide the header, footer and menus while writing. F2 again restores them. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
+Serif and Light are the defaults. Saved preferences take priority. The writing screen shows only the text, the word count and the battery. A small dot beside the word count means the card does not hold your latest words yet. Press F2 to hide the footer too. F2 again restores it. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
 
 Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark and Light (default). The choice persists after reboot.
 
@@ -50,7 +52,7 @@ Press Esc to open Settings. Up and Down select a row. Left and Right cycle optio
 
 - Choose New Century Schoolbook (serif) or Helvetica (sans serif), three sizes, two line spacings and two margins. A sample updates as you change the settings.
 - Show or hide the live word count and choose 5, 10 or 30 minutes before sleep.
-- Open Bluetooth keyboards to view up to six saved device addresses with advertised names when available. This is a read-only snapshot of bonds refreshed on BLE startup and connection. Other bonded HID devices may appear.
+- Open Bluetooth keyboards to view up to six saved keyboards by name. This is a read-only snapshot of bonds refreshed on BLE startup and connection. Other bonded HID devices may appear.
 
 Settings remain available if the SD card fails. Editing is disabled until a usable card and draft are detected at startup.
 
@@ -80,11 +82,11 @@ The deterministic stress test exercises 100,000 rounds of editing, line wrapping
 
 ## Trust and recovery
 
-BLE input requires an authenticated and encrypted connection. Keyboards limited to unauthenticated pairing may fail. Pair only your own keyboard. USB keyboards are trusted, and anyone with physical access can read the plain text on the card, including OLD.BAK. Keep independent backups. A failed save blocks sleep. If an input overflow appears, review the text for missed characters and press Esc to acknowledge.
+BLE input requires an authenticated and encrypted connection. Keyboards limited to unauthenticated pairing may fail. Pair only your own keyboard. USB keyboards are trusted, and anyone with physical access can read the plain text on the card, including OLD.BAK. Keep independent backups. A failed save blocks sleep and keeps the text in memory. If the card was pulled out, put the same card back and press Ctrl+S: each failed save remounts the card and tries again. If an input overflow appears, review the text for missed characters and press Esc to acknowledge.
 
 ## V2 measurements
 
-The [original design review](docs/firmware-review.md) describes the previous revision. Run the eleven suites with `tests/run.sh`. The iteration tests compare cached positions and word counts to full scans, check interrupted recovery after another save and exercise retry scheduling, clock wrap and low-voltage decisions.
+The [original design review](docs/firmware-review.md) describes the previous revision. Run the suites with `tests/run.sh`. The iteration tests compare cached positions and word counts to full scans, check interrupted recovery after another save and exercise retry scheduling, clock wrap and low-voltage decisions.
 
 For a repeatable hardware check, before keyboard selection with no card mounted, send ? over USB serial to pause automatic selection and then B to run the layout benchmark. On the ESP32-S3 with 8 MiB PSRAM, the median of three trials of 100 synthetic appends to 65,000 bytes was 775,621 microseconds with full scans and 14,340 microseconds with warmed checkpoints. All three position sums matched. This measures viewport lookup including append overhead. It excludes display transfer, keyboard latency and SD access. The separate native benchmark in tests/benchmark.cpp uses 1,000 lookups and fixed glyph widths.
 
@@ -103,7 +105,7 @@ Check display orientation, SD round trips after reset, pairing and reconnection,
 
 ## Battery gauge and runtime
 
-For a single conventional 4.2 V full-charge Li-ion cell, GPIO4 senses one third of battery voltage. The firmware uses calibrated millivolts, rejects the highest and lowest five of 21 readings and smooths the result every five seconds. The four voltage thresholds are 3.45, 3.65, 3.82 and 4.00 V with 25 mV hysteresis. An exclamation mark means low voltage. A question mark means the reading is outside the expected range. USB charging can raise voltage and heavy loads can depress it. This gauge cannot measure remaining capacity or detect charging reliably.
+For a single conventional 4.2 V full-charge Li-ion cell, GPIO4 senses one third of battery voltage. The firmware uses calibrated millivolts, rejects the highest and lowest five of 21 readings and smooths the result every five seconds. The four voltage thresholds are 3.45, 3.65, 3.82 and 4.00 V with 25 mV hysteresis. The battery outline empties in quarters, and an empty outline means low voltage. A single dot inside it means the reading is outside the expected range. The exact voltage appears only in the serial status line. USB charging can raise voltage and heavy loads can depress it. This gauge cannot measure remaining capacity or detect charging reliably.
 
 The firmware uses the trimmed voltage before icon smoothing for a separate low-voltage policy. Three consecutive samples at or below 3.35 V request a save and show a warning. Three at or below 3.25 V request deep sleep when saved. Normal samples are five seconds apart. A low startup sample triggers two additional checks 250 ms apart before mounting the card. A reading of 3.50 V or more clears the warning and stop request. These are provisional software thresholds. They require hardware validation. [Deep sleep](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/sleep_modes.html) leaves circuitry powered. Unsaved changes block sleep even when the card fails. Connect power promptly to avoid losing RAM contents.
 

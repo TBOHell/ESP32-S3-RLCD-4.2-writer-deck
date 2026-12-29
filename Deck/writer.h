@@ -7,7 +7,7 @@ std::string snapshot;
 void writerLoop(void*){
   for(;;){
     ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-    bool ok=commitDraft(snapshot);
+    bool ok=commitOrRemount(snapshot);
     xQueueSend(resultQueue,&ok,portMAX_DELAY);
   }
 }

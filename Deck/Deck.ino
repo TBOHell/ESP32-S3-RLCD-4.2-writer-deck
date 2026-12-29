@@ -39,7 +39,7 @@ void setup(){
     for(int i=0;i<2;i++){delay(250);readBattery();powerState.sample(trimmedMV);}
   }
   if(!powerState.stop)mounted=loadDraft();
-  else storageError="Low battery - please charge";
+  else storageError="Low battery";
   if(mounted&&!startWriter()){
     mounted=false;
     storageError="Save worker unavailable";
@@ -79,12 +79,10 @@ void loop(){
   }
   if(now-lastSample>=5000){
     lastSample=now;
-    int oldBars=bars;
-    bool changed=readBattery();
+    refresh|=readBattery();
     bool warning=powerState.warning;
     if(powerState.sample(trimmedMV)&&saves.dirty())saves.requested=true;
-    refresh|=oldBars!=bars||warning!=powerState.warning||
-      (changed&&(!focusMode||page||!mounted));
+    refresh|=warning!=powerState.warning;
   }
   static bool menuHeld=true,armed=false;
   static uint32_t menuEdge=0;
@@ -181,13 +179,8 @@ void loop(){
   }
   if(sleepReady(resting,saves.dirty()||saves.busy,uxQueueMessagesWaiting(keys)!=0,!digitalRead(0)||!digitalRead(18))){
     // Recheck after the final display transfer, while the card is still mounted.
-    screen->clearBuffer();
-    screen->setFont(u8g2_font_8x13_tf);
-    buttonLabel(164,"Wake");
-    buttonLabel(211,"Power");
-    screen->drawStr(70,150,powerState.stop?"Low battery - please charge":"Sleeping - press Wake");
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_18,0);
-    present();
+    drawSleep();
     if(uxQueueMessagesWaiting(keys)||!digitalRead(0)||!digitalRead(18)){
       sleepPending=false;
       activity=millis();

@@ -50,4 +50,12 @@ int main(){
   assert(saveDraft());
   assert(files[draft]=="v4"&&files[backup]=="v3"&&!files.count(temp));
   assert(loadDraft()&&editor.body=="v4"&&editor.pos==2u);
+
+  // Card pulled out while writing: saves fail and keep the text, then work once it is back.
+  SD_MMC.mounted=SD_MMC.inserted=false;
+  assert(!commitOrRemount("v5")&&!commitOrRemount("v5"));
+  assert(files[draft]=="v4"&&editor.body=="v4");
+  SD_MMC.inserted=true;
+  assert(!commitDraft("v5")); // The old mount stays dead without a remount.
+  assert(commitOrRemount("v5")&&files[draft]=="v5"&&files[backup]=="v4"&&!files.count(temp));
 }

@@ -56,7 +56,7 @@ void setType(){
   screen->setFont(fonts[settings[0]][settings[1]]);
   for(int c=32;c<=126;c++)layout.width[c]=u8g2_GetGlyphWidth(screen->getU8g2(),c);
   layout.stride=19+settings[1]*4+settings[2]*5;
-  layout.margin=settings[3]?40:14;
+  layout.margin=settings[3]?48:24;
 }
 void initUI(){
   prefs.begin("writer",false);
@@ -69,44 +69,48 @@ void initUI(){
 void rightText(int x,int y,const char* text){
   screen->drawStr(x-screen->getStrWidth(text),y,text);
 }
-void drawMenu(){
-  if(page==3){
-    const char* keys[]={"Esc","Arrow keys","Ctrl + S","Ctrl + Q","Up / Down","Left / Right","Enter","F1","F2","Right Alt + -  .","Right Alt + '  [  ]","Right Alt + letter"};
-    const char* actions[]={"Settings / back","Move cursor in draft","Save draft","Save and sleep","Select setting","Change setting","Confirm or open","Toggle shortcuts","Toggle text-only view","Em dash, ellipsis","Apostrophe, curly quotes","Accent, as in caf\u00e9"};
-    screen->setFont(u8g2_font_helvB12_tr);
-    screen->drawStr(18,46,"Keyboard shortcuts");
-    for(int i=0;i<12;i++){
-      int y=65+i*18;
-      screen->setFont(u8g2_font_helvB10_tr);
-      screen->drawStr(18,y,keys[i]);
-      screen->setFont(u8g2_font_helvR10_te);
-      screen->drawUTF8(160,y,actions[i]);
-    }
-    return;
+const int edge=24; // Shared by every screen except the draft's own margins.
+void text(int y,const uint8_t* font,const char* words){
+  screen->setFont(font);
+  screen->drawUTF8(edge,y,words);
+}
+void centered(int y,const uint8_t* font,const char* words){
+  screen->setFont(font);
+  screen->drawUTF8((400-screen->getUTF8Width(words))/2,y,words);
+}
+void drawShortcuts(){
+  static const char* const rows[][2]={
+    {"Esc","Settings, or back"},{"F1","This page"},{"F2","Only the text"},
+    {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
+    {"Right Alt   -  .","Em dash, ellipsis"},
+    {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
+    {"Right Alt   letter","Accent, as in caf\u00e9"}};
+  int y=60;
+  screen->setFont(u8g2_font_helvR10_te);
+  for(auto& row:rows){
+    screen->drawUTF8(edge,y,row[0]);
+    screen->drawUTF8(168,y,row[1]);
+    y+=25;
   }
-  if(page==2){
-    screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(15,55,"Saved Bluetooth devices");
-    screen->drawStr(15,258,keyboards?"To add another, turn this one off, then press Pair.":"To add one, press Pair.");
-    int n=prefs.getUChar("bonds",0);
-    if(!n)screen->drawStr(15,92,"No saved keyboards yet.");
-
-    for(int i=0;i<n&&i<6;i++){
-      String name=prefs.getString(("peer"+String(i)).c_str(),"");
-      screen->drawStr(15,86+30*i,name.c_str());
-    }
-    return;
-  }
-  for(int i=0;i<9;i++){
-    int y=46+22*i;
-    if(i==selection){screen->drawBox(9,y-15,382,21);screen->setDrawColor(0);}
-    screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(20,y,labels[i]);
-    rightText(378,y,i>=7?">":i==6?(light?"Light":"Dark"):values[i][settings[i]]);
-    screen->setDrawColor(1);
+}
+void drawKeyboards(){
+  int n=std::min<int>(6,prefs.getUChar("bonds",0));
+  screen->setFont(u8g2_font_helvR12_te);
+  if(!n)screen->drawStr(edge,60,"No saved keyboards yet");
+  for(int i=0;i<n;i++)
+    screen->drawUTF8(edge,60+28*i,prefs.getString(("peer"+String(i)).c_str(),"").c_str());
+  text(258,u8g2_font_helvR10_te,keyboards?"To add another, turn this one off, then press Pair.":"To add one, press Pair.");
+}
+void drawSettings(){
+  screen->setFont(u8g2_font_helvR10_te);
+  for(int i=0;i<Rows;i++){
+    int y=50+21*i;
+    if(i==selection)screen->drawDisc(edge+3,y-5,3);
+    screen->drawStr(edge+18,y,labels[i]);
+    if(i<=Appearance)rightText(400-edge,y,i==Appearance?(light?"Light":"Dark"):values[i][settings[i]]);
   }
   screen->setFont(fonts[settings[0]][settings[1]]);
-  screen->drawStr(layout.margin,258,"The day began quietly.");
+  screen->drawStr(layout.margin,257,"The day began quietly.");
 }
 void drawDraft(int inset=30,int height=232){
   screen->setFont(fonts[settings[0]][settings[1]]);
@@ -128,89 +132,98 @@ void drawDraft(int inset=30,int height=232){
 }
 // Front view, USB on the right. V2 centers: (36.25 + 10*n - 1.5) * 400 / 84.8.
 void buttonLabel(int x,const char* label){
-  screen->drawTriangle(x,1,x-3,5,x+3,5);
-  screen->drawStr(x-screen->getStrWidth(label)/2,21,label);
+  screen->setFont(u8g2_font_helvR08_te);
+  screen->drawVLine(x,0,6);
+  screen->drawStr(x-screen->getStrWidth(label)/2,20,label);
 }
 // Shown until a keyboard connects, so setup needs only the deck's buttons.
 void drawPairing(){
-  screen->setFont(u8g2_font_helvB12_tr);
   if(passkey){
     char code[8];
     snprintf(code,sizeof code,"%06lu",(unsigned long)passkey);
-    screen->drawStr(24,72,"Type this code on the keyboard");
-    screen->setFont(u8g2_font_logisoso42_tn);
-    screen->drawStr((400-screen->getStrWidth(code))/2,158,code);
-    screen->setFont(u8g2_font_helvR12_tr);
-    screen->drawStr(24,214,"Then press Enter on the keyboard.");
+    centered(158,u8g2_font_logisoso42_tn,code);
+    centered(208,u8g2_font_helvR12_te,"Type this on your keyboard, then Enter");
     return;
   }
-  screen->drawStr(24,72,"Connect a Bluetooth keyboard");
-  screen->setFont(u8g2_font_helvR12_tr);
-  screen->drawStr(24,110,"1.  Put the keyboard in pairing mode.");
-  screen->drawStr(24,138,"2.  Wait for a six-digit code here.");
-  screen->drawStr(24,166,"3.  Type the code, then press Enter.");
-  screen->setFont(u8g2_font_helvR10_tr);
-  screen->drawStr(24,212,"It must support Bluetooth LE.");
-  screen->drawStr(24,236,"USB keyboard: unplug any computer, then hold Pair.");
+  centered(112,u8g2_font_helvR14_te,"Put your keyboard in pairing mode");
+  centered(142,u8g2_font_helvR12_te,"A code to type will appear here");
+  centered(222,u8g2_font_helvR08_te,"The keyboard must support Bluetooth LE.");
+  centered(238,u8g2_font_helvR08_te,"For a USB keyboard, unplug any computer, then hold Pair.");
+}
+void drawProblem(){
+  bool missing=!strcmp(storageError,"SD mount failed");
+  text(130,u8g2_font_helvR14_te,missing?"No memory card found":storageError);
+  text(160,u8g2_font_helvR10_te,missing?
+    "Insert a FAT32 card and restart.":powerState.stop?
+    "Connect power, then restart.":"Check /DECK on a computer, then restart.");
+}
+void drawRecovery(){
+  char info[64];
+  snprintf(info,sizeof info,"Kept %s (%u bytes)",recovered,(unsigned)recoveredSize);
+  text(76,u8g2_font_helvR14_te,"Interrupted save");
+  text(108,u8g2_font_helvR10_te,info);
+  text(130,u8g2_font_helvR10_te,"This copy may be incomplete.");
+  text(178,u8g2_font_helvR10_te,"Enter    Continue with the saved draft");
+  text(203,u8g2_font_helvR10_te,recoveryReadFailed?"Cannot open copy. Check it on a computer.":"R          Use the recovered copy as draft");
+}
+// One open brush circle. The panel keeps it while the chip sleeps.
+void drawSleep(){
+  screen->clearBuffer();
+  buttonLabel(164,"Wake");
+  for(int i=0;i<=310;i++){
+    float a=(i-60)*0.0174533f;
+    screen->drawDisc(200+int(lroundf(38*cosf(a))),145+int(lroundf(38*sinf(a))),i<200?3:i<270?2:1);
+  }
+  if(powerState.stop)centered(222,u8g2_font_helvR12_te,"Low battery. Please charge.");
+  present();
+}
+void drawFooter(const char* alert){
+  char count[24];
+  const char* status=alert;
+  bool writing=mounted&&!page&&!offerRecovery;
+  if(!status&&!keyboards)status=connection;
+  if(!status&&writing&&editor.body.empty())status="Esc  Settings      F1  Shortcuts";
+  if(!status&&writing&&settings[4]){
+    snprintf(count,sizeof count,editor.words==1?"%d word":"%d words",editor.words);
+    status=count;
+  }
+  int x=edge;
+  if(status){
+    text(289,u8g2_font_helvR08_te,status);
+    x+=screen->getUTF8Width(status)+8;
+  }
+  // The dot means there are words the card does not hold yet.
+  if(saves.dirty())screen->drawDisc(x+2,285,2);
+  drawBattery();
 }
 void draw(){
   screen->clearBuffer();
-  const char* alert=saves.failures?"Save failed - Ctrl+S to retry":
-    dropped?"Missed input - check text, Esc clears":
-    powerState.warning?"Low battery - connect power":
+  const char* alert=saves.failures?"Save failed. Check the card, then Ctrl+S":
+    dropped?"Missed input. Check text, Esc clears":
+    powerState.warning?"Low battery. Connect power":
     editor.limit?"Not enough space for character":
     editor.body.size()==65536?"Draft full":nullptr;
   bool setup=passkey||(pairing&&!keyboards&&!page&&mounted);
-  if(focusMode && !page && mounted && !setup && !offerRecovery){
+  if(focusMode&&!page&&mounted&&!setup&&!offerRecovery){
     if(!alert&&bars==0)alert="Low battery";
     drawDraft(8,alert?260:284);
-    if(alert){
-      screen->setFont(u8g2_font_helvB08_tr);
-      screen->drawStr(14,289,alert);
-    }
+    if(alert)text(289,u8g2_font_helvR08_te,alert);
     present();
     return;
   }
-  screen->setFont(u8g2_font_helvB08_tr);
-  buttonLabel(164,page?"Back":"Menu");
-  buttonLabel(211,"Power");
-  buttonLabel(258,keyboards?"Sleep":"Pair");
-  screen->setFont(u8g2_font_helvR08_tr);
-  screen->drawStr(10,18,selected?connection.load():"Starting");
-  drawBattery();
-  screen->drawHLine(12,27,376);
-  if(setup)drawPairing();
-  else if(page)drawMenu();
-  else if(!mounted){
-    screen->setFont(u8g2_font_helvR12_tr);
-    screen->drawStr(24,138,storageError);
-    screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(24,169,!strcmp(storageError,"SD mount failed")?
-      "Insert a FAT32 card and restart.":"Check /DECK on a computer, then restart.");
-  }else if(offerRecovery){
-    screen->setFont(u8g2_font_helvB12_tr);
-    screen->drawStr(18,76,"Interrupted save");
-    char info[64];
-    snprintf(info,sizeof info,"Kept %s (%u bytes)",recovered,(unsigned)recoveredSize);
-    screen->setFont(u8g2_font_helvR10_tr);
-    screen->drawStr(18,113,info);
-    screen->drawStr(18,143,"This copy may be incomplete.");
-    screen->drawStr(18,184,"Enter   Continue with the saved draft");
-    screen->drawStr(18,211,recoveryReadFailed?"Cannot open copy. Check it on a computer.":"R         Use the recovered copy as draft");
-  }else drawDraft();
-  screen->drawHLine(12,270,376);
-  screen->setFont(u8g2_font_helvR08_tr);
-  char status[80];
-  if(alert)strcpy(status,alert);
-  else if(setup)strcpy(status,connection.load());
-  else if(page)strcpy(status,page>=2?"Esc   Back        Hold Menu for shortcuts":"Up / Down   Select      Left / Right   Change      Esc   Done");
-  else if(!mounted||offerRecovery)strcpy(status,"Esc  Settings     F1  Help");
-  else{
-    const char* state=saves.busy?"Saving":saves.dirty()?"Unsaved":"Ready";
-    if(settings[4])snprintf(status,sizeof status,"%d words   %s",editor.words,state);
-    else strcpy(status,state);
-    rightText(385,289,"Ctrl+S  Save    Esc  Settings    F1  Help");
+  // The buttons are named whenever they matter, and stay quiet while writing.
+  if(page||setup||!keyboards||!mounted||offerRecovery){
+    buttonLabel(164,page?"Back":"Menu");
+    buttonLabel(211,"Power");
+    buttonLabel(258,keyboards?"Sleep":"Pair");
   }
-  screen->drawStr(13,289,status);
+  if(setup)drawPairing();
+  else if(page==1)drawSettings();
+  else if(page==2)drawKeyboards();
+  else if(page==3)drawShortcuts();
+  else if(!mounted)drawProblem();
+  else if(offerRecovery)drawRecovery();
+  else drawDraft();
+  drawFooter(alert);
   present();
 }

@@ -42,9 +42,6 @@ ST7305_U8g2::~ST7305_U8g2()
     _spi->end();
     delete _spi;
   }
-  if (_my_buf) {
-    free(_my_buf);
-  }
   if (g_lcd_instance == this) {
     g_lcd_instance = nullptr;
   }
@@ -205,14 +202,9 @@ void ST7305_U8g2::begin(uint8_t tile_buf_height, const u8g2_cb_t *rotation)
     tbh = ST7305_TILE_HEIGHT;
   }
 
-  size_t buf_sz = ST7305_BUFFER_ROW_BYTES * tbh;
-  _my_buf = (uint8_t *)malloc(buf_sz);
-  if (!_my_buf) {
-    return;
-  }
-  memset(_my_buf, 0, buf_sz);
-
-  u8g2_SetupBuffer(u, _my_buf, tbh, u8g2_ll_hvline_vertical_top_lsb, rotation);
+  // Fixed storage, so the display cannot fail to start for lack of memory.
+  static uint8_t buffer[ST7305_BUFFER_ROW_BYTES * ST7305_TILE_HEIGHT];
+  u8g2_SetupBuffer(u, buffer, tbh, u8g2_ll_hvline_vertical_top_lsb, rotation);
   u8g2_InitDisplay(u);
   u8g2_SetPowerSave(u, 0);
 }

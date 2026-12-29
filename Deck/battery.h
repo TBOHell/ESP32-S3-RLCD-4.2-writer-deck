@@ -2,12 +2,9 @@
 #include <algorithm>
 // Waveshare ADC example: ADC1 CH3, 200k/100k divider, calibrated mV.
 #include "gauge.h"
+// One outline that empties. A single dot inside means the reading is unusable.
 void drawBattery(){
-  screen->drawFrame(358,7,26,13);
-  screen->drawBox(384,10,3,7);
-  for(int i=0;i<bars;i++)screen->drawBox(361+5*i,10,4,7);
-  if(bars<1)screen->drawStr(368,18,bars<0?"?":"!");
-  char v[12];
-  snprintf(v,sizeof v,"%d.%02d V",(batteryMV+5)/1000,((batteryMV+5)/10)%100);
-  if(batteryMV)screen->drawStr(310,18,v);
+  screen->drawRFrame(354,281,22,9,2);
+  if(bars>0)screen->drawBox(356,283,18*bars/4,5);
+  else if(bars<0)screen->drawBox(364,285,2,1);
 }

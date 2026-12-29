@@ -22,7 +22,7 @@ void usbEvent(hid_host_device_handle_t d,hid_host_interface_event_t e,void*){
   if(e==HID_HOST_INTERFACE_EVENT_DISCONNECTED){
     hid_host_device_close(d);
     --keyboards;
-    connection="USB disconnected";
+    connection="Keyboard disconnected";
     memset(lastKeys,0,6);
     eraseHeld=false;
   }else if(e==HID_HOST_INTERFACE_EVENT_INPUT_REPORT){
@@ -36,16 +36,16 @@ void attached(hid_host_device_handle_t d,hid_host_driver_event_t,void*){
   hid_host_device_config_t cfg{usbEvent,nullptr};
   if(hid_host_device_open(d,&cfg))return;
   if(hid_class_request_set_protocol(d,HID_REPORT_PROTOCOL_BOOT)||hid_host_device_start(d)){
-    hid_host_device_close(d);connection="USB unsupported";
+    hid_host_device_close(d);connection="USB keyboard not supported";
   }else{++keyboards;connection="USB keyboard";}
 }
 void usbTask(void*){
-  connection="USB waiting";
+  connection="Waiting for a USB keyboard";
   usb_host_config_t cfg{};
   cfg.intr_flags=ESP_INTR_FLAG_LEVEL1;
   hid_host_driver_config_t hid{true,5,4096,0,attached,nullptr};
   if(usb_host_install(&cfg)||hid_host_install(&hid)){
-    connection="USB failed";vTaskDelete(nullptr);return;
+    connection="USB could not start";vTaskDelete(nullptr);return;
   }
   for(;;){uint32_t flags;usb_host_lib_handle_events(portMAX_DELAY,&flags);}
 }
@@ -64,8 +64,7 @@ void rememberBonds(String current="",String name=""){
     String id=addr;
     id.replace(":","");
     if(addr==current && name.length())db.putString(id.c_str(),name.substring(0,16));
-    String label=db.getString(id.c_str(),"Keyboard");
-    db.putString(("peer"+String(i)).c_str(),label+"    "+addr);
+    db.putString(("peer"+String(i)).c_str(),db.getString(id.c_str(),"Keyboard"));
   }
   db.putUChar("bonds",count);
   db.end();
@@ -124,14 +123,14 @@ void bleTask(void*){
   auto scan=NimBLEDevice::getScan();
   scan->setActiveScan(true);
   auto client=NimBLEDevice::createClient();
-  if(!client){connection="BLE unavailable";vTaskDelete(nullptr);return;}
+  if(!client){connection="Bluetooth could not start";vTaskDelete(nullptr);return;}
   client->setClientCallbacks(&passkeyPrompt,false);
   unsigned misses=0;
   for(;;){
     if(keyboards){pairing=false;delay(500);continue;} // A USB keyboard is in use.
     bool pairingWindow=pairingAllowed(NimBLEDevice::getNumBonds(),pairRequested,millis());
     pairing=pairingWindow;
-    connection=pairingWindow?"BLE pairing":"BLE reconnect";
+    connection=pairingWindow?"Ready to pair":"Looking for your keyboard";
     auto results=scan->getResults(4000);
     bool connected=false;
     for(int i=0;i<results.getCount();i++){
@@ -140,7 +139,7 @@ void bleTask(void*){
       if(!dev->isAdvertisingService(NimBLEUUID((uint16_t)0x1812))&&
          !(dev->haveAppearance()&&dev->getAppearance()==0x03c1)&&
          !NimBLEDevice::isBonded(dev->getAddress()))continue;
-      connection="BLE connecting";
+      connection="Connecting";
       if(!client->connect(dev))continue;
       if(!pairingWindow&&!NimBLEDevice::isBonded(client->getConnInfo().getIdAddress())){
         client->disconnect();
@@ -172,13 +171,13 @@ void bleTask(void*){
         pairRequested=0;
         pairing=false;
         ++keyboards;
-        connection="BLE keyboard";
+        connection="Bluetooth keyboard";
         while(client->isConnected())delay(250);
         --keyboards;
         eraseHeld=false;
       }else{
         client->disconnect();
-        connection="Keyboard unsupported";
+        connection="Keyboard not supported";
         delay(3000);
       }
       break;
