@@ -25,3 +25,20 @@ void benchmarkLayout(){
   diagnostics.printf("Layout 100 appends, 65000 bytes | full %lu us | cached %lu us | match %d\n",
     (unsigned long)elapsed[0],(unsigned long)elapsed[1],totals[0]==totals[1]);
 }
+
+void testUnicode(){
+  Editor example;
+  example.insert('e');example.insert(0x301);example.insert(0x1f30e);
+  example.key(42,0);
+  bool ok=example.body=="e\xcc\x81"&&example.pos==3;
+  example.key(42,0);
+  int coverage=0;
+  const uint16_t sample[]={0xe9,0xef,0x2018,0x2019,0x201c,0x201d,0x2014,0x2026};
+  for(auto& family:fonts)for(auto font:family){
+    screen->setFont(font);
+    for(auto cp:sample)coverage+=unicodeWidth(cp)>0;
+  }
+  setType();
+  diagnostics.printf("UTF-8 edit %d | accents and punctuation %d/48 | supplementary fallback %d\n",
+    ok&&example.body.empty(),coverage,unicodeWidth(0x1f30e)==0);
+}

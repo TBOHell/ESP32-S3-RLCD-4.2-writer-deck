@@ -1,4 +1,4 @@
-# Writer Deck v2
+# Writer Deck v3
 
 Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your board revision before flashing. The firmware uses the Waveshare ST7305 display driver and one-bit SDMMC on CLK 38, CMD 21 and D0 39.
 
@@ -7,12 +7,14 @@ Prototype for Waveshare ESP32-S3-RLCD-4.2, landscape 400 × 300. Confirm your bo
 1. Insert a backed-up FAT32 microSD card while powered off. The firmware never formats it. Reserve the DECK directory for this application.
 2. Power up and wait for Ready. Tap BOOT to allow new BLE keyboard pairing for 90 seconds. Automatic BLE startup reconnects only to recognized bonds. To pair another device, restart and tap BOOT within six seconds. If a passkey appears, type it on the keyboard and press Enter. Manual pairing tries nearby HID devices in discovery order, so pair in a controlled space. Bluetooth Classic is unsupported.
 3. Alternatively, disconnect the computer and run on battery. Hold BOOT for a second after startup and release for USB host mode. Use a host adapter with independently powered downstream USB and isolation against backfeeding. Do not count on the board sourcing keyboard power. Reset to change modes or restore USB programming.
-4. Type using US ASCII, Shift, Caps Lock, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
+4. Type on a US-layout keyboard using Shift, Caps Lock, Tab, Enter, Backspace, Delete and all four arrow keys. The editor wraps words to fit the typeface and margins without inserting line breaks. It expects standard eight-byte keyboard reports. No key repeat or arbitrary HID descriptor parsing yet.
 5. Ctrl+S saves. Autosave runs after 1.2 seconds idle or 10 seconds of continued typing. Wait for Ready before powering off. Ctrl+Q or the idle timeout (default ten minutes) puts the chip into deep sleep after saving. Press the left button to wake. The display and other board components can still draw power.
 
 ## Saving and interrupted writes
 
-The single draft is /DECK/DRAFT.TXT. Use printable ASCII with consistent LF or Windows CRLF newlines. The limit is 65,536 bytes after CRLF normalization. The original newline convention is retained when identifiable. Mixed line endings, unsupported bytes and oversized drafts block editing.
+The single draft is /DECK/DRAFT.TXT. It is plain UTF-8 text with consistent LF or Windows CRLF newlines, and any modern editor or word processor can open it. Existing ASCII drafts are already valid UTF-8 and need no conversion. The limit is 65,536 bytes after CRLF normalization. Accented letters and curly punctuation take two or three bytes each. The original newline convention and any UTF-8 byte order mark are retained. Mixed line endings, control characters, other encodings (such as UTF-16 or Windows ANSI) and oversized drafts block editing and leave the file untouched. Resave such a file as UTF-8 on a computer.
+
+The fonts cover Latin letters with accents. The deck draws curly quotes, dashes and ellipses itself. Any other character, such as an emoji, appears as a small box but stays intact in the file. The cursor, Backspace and Delete treat an accented letter or joined emoji as one character.
 
 The keyboard loop takes a snapshot. One background worker writes NEW.TMP and reads it back before rotating DRAFT.TXT to OLD.BAK. Each snapshot carries a revision, so typing while the card is busy leaves newer changes marked Unsaved. After an error the deck retries after 5, 10 and 20 seconds, then waits for Ctrl+S. Stay powered while a draft is unsaved.
 
@@ -33,6 +35,16 @@ The first connection uses BOOT. Later boots reuse your last mode after six secon
 Serif and Light are the defaults. Saved preferences take priority. Press F2 to hide the header, footer and menus while writing. F2 again restores them. The cursor remains visible, and critical warnings and pairing prompts still appear. Esc and F1 temporarily open Settings and Help. Text-only view resets at startup.
 
 Press F1 from any screen or choose Settings > Shortcuts. F1 or Esc returns to the previous screen. Under Settings > Appearance, use Left or Right to switch between Dark and Light (default). The choice persists after reboot.
+
+Typed quotes and hyphens stay exactly as typed. Hold Right Alt for the other characters:
+
+| Right Alt with | Types |
+|---|---|
+| - | Em dash — (with Shift, en dash –) |
+| . | Ellipsis … |
+| ' | Apostrophe ’ |
+| [ and ] | Double quotes “ ” (with Shift, single quotes ‘ ’) |
+| A letter such as e | Acute accent, é (with Shift, É) |
 
 Press Esc to open Settings. Up and Down select a row. Left and Right cycle options, and Enter advances or opens the selected row. Esc goes back. Preferences persist in internal flash, separate from the plain text.
 
@@ -64,7 +76,7 @@ arduino-cli upload -b esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=huge_app
 
 Run `tests/run.sh` with a C++17 compiler supporting UndefinedBehaviorSanitizer. Set CXX to a compiler path if needed. No hardware or SD card is touched.
 
-The deterministic stress test exercises 100,000 rounds of editing, line wrapping, menu navigation, battery readings and HID input. The in-memory card tests inject operation failures across six file sizes up to 64 KiB and simulate reopening the draft. They also check corrupted readback, isolated temporary files and all 256 possible single-byte values. The mock assumes each rename is atomic. Physical power loss during a FAT sector write, hardware timing and actual Bluetooth pairing need separate tests.
+The deterministic stress test exercises 100,000 rounds of editing, line wrapping, menu navigation, battery readings and HID input. The in-memory card tests inject operation failures across six file sizes up to 64 KiB and simulate reopening the draft. They also check corrupted readback, isolated temporary files and all 256 possible single-byte values. The Unicode test round-trips every code point, rejects malformed UTF-8 and runs 3,000 random edits on mixed text. The mock assumes each rename is atomic. Physical power loss during a FAT sector write, hardware timing and actual Bluetooth pairing need separate tests.
 
 ## Trust and recovery
 
@@ -72,13 +84,17 @@ BLE input requires an authenticated and encrypted connection. Keyboards limited 
 
 ## V2 measurements
 
-The [original design review](docs/firmware-review.md) describes the previous revision. Run the ten suites with `tests/run.sh`. The iteration tests compare cached positions and word counts to full scans, check interrupted recovery after another save and exercise retry scheduling, clock wrap and low-voltage decisions.
+The [original design review](docs/firmware-review.md) describes the previous revision. Run the eleven suites with `tests/run.sh`. The iteration tests compare cached positions and word counts to full scans, check interrupted recovery after another save and exercise retry scheduling, clock wrap and low-voltage decisions.
 
 For a repeatable hardware check, before keyboard selection with no card mounted, send ? over USB serial to pause automatic selection and then B to run the layout benchmark. On the ESP32-S3 with 8 MiB PSRAM, the median of three trials of 100 synthetic appends to 65,000 bytes was 775,621 microseconds with full scans and 14,340 microseconds with warmed checkpoints. All three position sums matched. This measures viewport lookup including append overhead. It excludes display transfer, keyboard latency and SD access. The separate native benchmark in tests/benchmark.cpp uses 1,000 lookups and fixed glyph widths.
 
 ## Hardware verification still needed
 
 Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No measured battery runtime or end-to-end typing latency yet. The test board still reports an incorrect core dump image size at boot before it starts successfully.
+
+## Unicode data
+
+`Deck/unicode_data.h` is generated from the Unicode 17.0.0 database by `tools/unicode_tables.py`, under UNICODE-LICENSE. To check character boundaries against the official cases, compile `tests/graphemes.cpp` and feed it `GraphemeBreakTest.txt` on standard input. Before keyboard selection, sending T over USB serial runs a short text and font check on the board.
 
 ## Vendored drivers
 

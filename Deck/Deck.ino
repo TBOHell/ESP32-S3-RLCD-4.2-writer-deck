@@ -86,10 +86,11 @@ void loop(){
   }else if(!powerState.stop){
     static int mode=prefs.getUChar("mode",0);
     int cmd=diagnostics.available()?diagnostics.read():-1;
+    if(cmd=='T')testUnicode();
     if(cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();
     if(cmd=='?'){
       mode=0;
-      diagnostics.printf("Writer Deck v2 | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
+      diagnostics.printf("Writer Deck v3 | display init complete | draft %s | PSRAM %u bytes | battery %d mV\n",
                          mounted?"ready":storageError,ESP.getPsramSize(),batteryMV);
     }
     if(!digitalRead(0)){if(!down)down=now;}
@@ -126,6 +127,7 @@ void loop(){
       continue;
     }
     if(k.code==81||k.code==82){
+      screen->setFont(fonts[settings[0]][settings[1]]);
       editor.pos=layout.vertical(editor.body,editor.pos,k.code==82);
       continue;
     }
@@ -133,7 +135,7 @@ void loop(){
       save|=k.code==22;
       sleepNow|=k.code==20;
     }else if(editor.key(k.code,k.mods)){
-      layout.invalidate(editor.pos?editor.pos-1:0);
+      layout.invalidate(editor.changeAt);
       saves.edit(now);
     }
     refresh=true;

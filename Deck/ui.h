@@ -18,9 +18,40 @@ const int counts[]={2,3,2,2,2,3};
 const int minutes[]={5,10,30};
 const char* labels[]={"Typeface","Text size","Line spacing","Margins","Word count","Sleep after","Appearance","Bluetooth keyboards","Shortcuts"};
 const char* values[][3]={{"Serif","Sans serif"},{"Small","Medium","Large"},{"Regular","Relaxed"},{"Standard","Wide"},{"Hidden","Shown"},{"5 minutes","10 minutes","30 minutes"}};
-const uint8_t* fonts[][3]={{u8g2_font_ncenR10_tr,u8g2_font_ncenR12_tr,u8g2_font_ncenR14_tr},
-  {u8g2_font_helvR10_tr,u8g2_font_helvR12_tr,u8g2_font_helvR14_tr}};
+const uint8_t* fonts[][3]={{u8g2_font_ncenR10_te,u8g2_font_ncenR12_te,u8g2_font_ncenR14_te},
+  {u8g2_font_helvR10_te,u8g2_font_helvR12_te,u8g2_font_helvR14_te}};
+// U8g2 has a 16-bit glyph API. Never truncate a supplementary code point.
+int unicodeWidth(uint32_t cp){
+  if(cp>=0xffff)return 0;
+  if(cp==0x2028||cp==0x2029)return 1;
+  int w=u8g2_GetGlyphWidth(screen->getU8g2(),uint16_t(cp));
+  if(w>0)return w;
+  if(cp==0x2014)return layout.width['M'];
+  if(cp==0x2013)return layout.width['n'];
+  if(cp==0x2026)return layout.width['.']*3;
+  if(cp>=0x2018&&cp<=0x201d)return cp<0x201c?5:9;
+  return 0;
+}
+void paintGlyph(int x,int y,const Layout::Glyph& g){
+  if(g.cp==9)return;
+  if(g.cp==utf8::invalid){
+    screen->drawFrame(x+1,y-9,std::max(3,g.pixels-2),10);
+    return;
+  }
+  if(screen->drawGlyph(x,y,uint16_t(g.cp)))return;
+  if(g.cp==0x2014||g.cp==0x2013)screen->drawHLine(x,y-4,g.pixels-1);
+  else if(g.cp==0x2026)screen->drawStr(x,y,"...");
+  else if(g.cp>=0x2018&&g.cp<=0x201d){
+    int top=y-screen->getAscent();
+    for(int offset=1;offset<g.pixels-1;offset+=4){
+      bool open=g.cp==0x2018||g.cp==0x201c;
+      screen->drawBox(x+offset,top+(open?2:0),2,2);
+      screen->drawLine(x+offset,top+3,x+offset+2,top);
+    }
+  }
+}
 void setType(){
+  layout.extendedWidth=unicodeWidth;
   layout.invalidate();
   screen->setFont(fonts[settings[0]][settings[1]]);
   for(int c=32;c<=126;c++)layout.width[c]=u8g2_GetGlyphWidth(screen->getU8g2(),c);
@@ -40,16 +71,16 @@ void rightText(int x,int y,const char* text){
 }
 void drawMenu(){
   if(page==3){
-    const char* keys[]={"Esc","Arrow keys","Ctrl + S","Ctrl + Q","Up / Down","Left / Right","Enter","F1","F2"};
-    const char* actions[]={"Settings / back","Move cursor in draft","Save draft","Save and sleep","Select setting","Change setting","Confirm or open","Toggle shortcuts","Toggle text-only view"};
+    const char* keys[]={"Esc","Arrow keys","Ctrl + S","Ctrl + Q","Up / Down","Left / Right","Enter","F1","F2","Right Alt + -  .","Right Alt + '  [  ]","Right Alt + letter"};
+    const char* actions[]={"Settings / back","Move cursor in draft","Save draft","Save and sleep","Select setting","Change setting","Confirm or open","Toggle shortcuts","Toggle text-only view","Em dash, ellipsis","Apostrophe, curly quotes","Accent, as in caf\u00e9"};
     screen->setFont(u8g2_font_helvB12_tr);
-    screen->drawStr(18,54,"Keyboard shortcuts");
-    for(int i=0;i<9;i++){
-      int y=78+i*22;
+    screen->drawStr(18,46,"Keyboard shortcuts");
+    for(int i=0;i<12;i++){
+      int y=65+i*18;
       screen->setFont(u8g2_font_helvB10_tr);
       screen->drawStr(18,y,keys[i]);
-      screen->setFont(u8g2_font_helvR10_tr);
-      screen->drawStr(150,y,actions[i]);
+      screen->setFont(u8g2_font_helvR10_te);
+      screen->drawUTF8(160,y,actions[i]);
     }
     return;
   }
@@ -81,10 +112,14 @@ void drawDraft(int inset=30,int height=232){
   for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
     int y=inset+layout.stride*(line+1)-5,x=layout.margin;
     size_t end=layout.next(editor.body,start);
-    for(size_t i=start;i<end;i++){
+    for(size_t i=start;i<end;){
       if(i==editor.pos)screen->drawVLine(x-1,y-screen->getAscent(),screen->getAscent()+3);
       if(i==editor.body.size()||editor.body[i]=='\n')break;
-      x+=screen->drawGlyph(x,y,editor.body[i]);
+      auto glyph=layout.glyph(editor.body,i);
+      if(glyph.cp==0x2028||glyph.cp==0x2029)break;
+      paintGlyph(x,y,glyph);
+      x+=glyph.pixels;
+      i=glyph.end;
     }
     start=end;
   }
@@ -99,6 +134,7 @@ void draw(){
   const char* alert=saves.failures?"Save failed - Ctrl+S to retry":
     dropped?"Missed input - check text, Esc clears":
     powerState.warning?"Low battery - connect power":
+    editor.limit?"Not enough space for character":
     editor.body.size()==65536?"Draft full":nullptr;
   if(focusMode && !page && mounted && !passkey && !offerRecovery){
     if(!alert&&bars==0)alert="Low battery";

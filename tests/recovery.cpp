@@ -14,11 +14,11 @@ int main(){
   assert(files[draft]=="recovered"&&!files.count(backup));
 
   // Recovered backup with invalid format is consumed as draft but rejected; editor unchanged.
-  files={{backup,"bad\t"}};
+  files={{backup,"bad\x01"}};
   editor.body="keep";
   assert(!loadDraft());
   assert(std::strcmp(storageError,"Check draft format or size")==0);
-  assert(files[draft]=="bad\t"&&!files.count(backup)&&editor.body=="keep");
+  assert(files[draft]=="bad\x01"&&!files.count(backup)&&editor.body=="keep");
 
   // Crash leftover: missing draft, old backup and new temp; temp is archived before the next save.
   files={{backup,"old"},{temp,"new"}};

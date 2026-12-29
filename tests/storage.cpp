@@ -11,7 +11,7 @@ int main(){
   assert(loadDraft() && editor.pos==65536);
   files.erase(draft);
   assert(loadDraft() && editor.body=="first\n");
-  files[draft]="invalid\t";
+  files[draft]="invalid\x01";
   assert(!loadDraft());
 
   for(size_t n:{0,1,511,512,513,65536}){
@@ -37,7 +37,7 @@ int main(){
   corrupt=false;
   for(int byte=0;byte<256;byte++){
     files[draft]=std::string(1,char(byte));
-    assert(loadDraft()==(byte==10||(byte>=32&&byte<=126)));
+    assert(loadDraft()==(byte==9||byte==10||(byte>=32&&byte<=126)));
   }
   files[draft]=std::string(65537,'x');
   assert(!loadDraft());

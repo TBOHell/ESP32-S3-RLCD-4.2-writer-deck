@@ -5,13 +5,13 @@
 #include <string_view>
 const char *draft="/DECK/DRAFT.TXT", *temp="/DECK/NEW.TMP", *backup="/DECK/OLD.BAK";
 const char* storageError="SD mount failed";
-bool crlf=false;
+bool crlf=false,bom=false;
 char recovered[24]{};
 size_t recoveredSize=0;
 bool offerRecovery=false;
 
 // Archive interrupted writes before anything can open NEW.TMP for truncation.
-// Even a plausible ASCII file might be a partial write.
+// Even a plausible UTF-8 file might be a partial write.
 bool preserveTemp(){
   if(!SD_MMC.exists(temp))return true;
   char path[24];
@@ -34,9 +34,9 @@ bool readText(const char* path){
   if(!f||f.isDirectory())return false;
   size_t n=f.size();
   storageError="Draft exceeds 64 KiB";
-  if(n>131072)return false;
+  if(n>131075)return false;
   std::string data;
-  data.reserve(65536);
+  data.reserve(65539);
   bool windows=false,lf=false,afterCR=false;
   char chunk[512];
   while(n){
@@ -52,15 +52,20 @@ bool readText(const char* path){
       if(c=='\n'){
         if(afterCR)windows=true;else lf=true;
         afterCR=false;
-      }else if(c<32||c>126)return false;
-      if(data.size()==65536|| (lf&&windows))return false;
+      }
+      if(data.size()==65539|| (lf&&windows))return false;
       data.push_back(c);
     }
   }
   if(afterCR)return false;
+  bool prefix=data.compare(0,3,"\xef\xbb\xbf")==0;
+  if(prefix)data.erase(0,3);
+  if(data.size()>65536||!utf8::valid(data))return false;
+  bom=prefix;
   crlf=windows;
   editor.body.swap(data);
   editor.pos=editor.body.size();
+  editor.limit=false;
   editor.recount();
   return true;
 }
@@ -75,7 +80,7 @@ bool loadDraft(){
   if(!preserveTemp())return false;
   if(!SD_MMC.exists(draft)&&SD_MMC.exists(backup)&&!SD_MMC.rename(backup,draft))return false;
   if(SD_MMC.exists(draft))return readText(draft);
-  crlf=false;
+  crlf=bom=false;
   editor=Editor{};
   return true;
 }
@@ -105,7 +110,8 @@ bool commitDraft(std::string_view data){
 
 void encodeDraft(std::string& out){
   out.clear();
-  if(!crlf){out=editor.body;return;}
+  if(bom)out.append("\xef\xbb\xbf");
+  if(!crlf){out+=editor.body;return;}
   for(char c:editor.body){
     if(c=='\n')out.push_back('\r');
     out.push_back(c);
