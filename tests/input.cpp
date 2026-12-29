@@ -71,11 +71,12 @@ int main() {
     const uint32_t gap=k==75||k==78?250:50; // Slow enough to follow the paragraphs.
     uint8_t held=repeatBit(k);
     assert(!r.due(held,1000));
-    r.start(k,UINT32_MAX-100);
+    r.start(k,2,UINT32_MAX-100);
+    assert(r.mods==2); // Shift keeps selecting while an arrow is held.
     assert(!r.due(held,398) && r.due(held,399) && !r.due(held,398+gap) && r.due(held,399+gap));
     assert(r.due(held,5000) && !r.due(held,5001));
     assert(!r.due(0x7f&~held,6000) && !r.due(held,7000)); // Another key does not keep it going.
-    r.start(4,8000);
+    r.start(4,0,8000);
     assert(!r.due(0x7f,9000));
   }
 

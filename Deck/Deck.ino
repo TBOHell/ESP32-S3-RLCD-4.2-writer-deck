@@ -41,6 +41,7 @@ void setup(){
   }
   useText(prefs.getString("text","DRAFT.TXT").c_str());
   if(!powerState.stop)mounted=loadDraft();
+  if(mounted)restoreClipboard();
   else storageError="Low battery";
   if(mounted&&!startWriter()){
     mounted=false;
@@ -141,15 +142,16 @@ void loop(){
   static bool named=false,asked=false; // A name was entered; this text was asked about.
   static int column=-1; // Where Up and Down aim, in pixels.
   auto edit=[&](int code,int mods){
-    size_t was=editor.pos;
+    size_t was=editor.pos,mark=editor.mark;
     if(code==81||code==82){
       editor.limit=false;
       screen->setFont(fonts[settings[0]][settings[1]]);
+      editor.hold(mods&0x22);
       editor.pos=layout.vertical(editor.body,was,code==82,&column);
       return editor.pos!=was;
     }
     column=-1;
-    if(!editor.key(code,mods))return editor.pos!=was;
+    if(!editor.key(code,mods))return editor.pos!=was||editor.mark!=mark;
     layout.invalidate(editor.changeAt);
     saves.edit(now);
     return true;
@@ -203,7 +205,7 @@ void loop(){
       continue;
     }
     if((page==NamePage||page==TextsPage)&&k.code!=41&&k.code!=58&&k.code!=59&&k.code!=40){
-      if(act(k.code,k.mods)){repeat.start(k.code,now);repeatPage=page;}
+      if(act(k.code,k.mods)){repeat.start(k.code,k.mods,now);repeatPage=page;}
       continue;
     }
     if(menuKey(k.code)||!mounted)continue;
@@ -220,8 +222,7 @@ void loop(){
       }
       continue;
     }
-    bool vertical=k.code==81||k.code==82;
-    if(!(k.mods&0x11&&!vertical)&&edit(k.code,k.mods)){repeat.start(k.code,now);repeatPage=0;}
+    if(edit(k.code,k.mods)){repeat.start(k.code,k.mods,now);repeatPage=0;}
   }
   // The list, opening and naming use the card, so they wait for the save worker.
   if(page!=TextsPage)chosen=false;
@@ -288,7 +289,7 @@ void loop(){
   if(page!=repeatPage||sleepNow||sleepPending)repeat.stop();
   if(page)column=-1; // The typeface may change.
   if(repeat.due(keyboards>0?repeatHeld.load():0,now)){
-    if(act(repeat.key,0)){
+    if(act(repeat.key,repeat.mods)){
       activity=now;
       refresh=true;
     }else repeat.stop();
@@ -310,7 +311,10 @@ void loop(){
       draw();
       return;
     }
-    if(mounted)SD_MMC.end();
+    if(mounted){
+      keepClipboard();
+      SD_MMC.end();
+    }
     lcd.rest(powerState.stop);
     esp_deep_sleep_start();
   }

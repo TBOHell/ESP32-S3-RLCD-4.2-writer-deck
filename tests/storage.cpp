@@ -46,4 +46,21 @@ int main(){
   files.clear();
   editor.body="previous session";
   assert(loadDraft()&&editor.body.empty()&&editor.pos==0);
+  // The clipboard comes back after sleep. A damaged one is ignored.
+  Editor::clipboard.clear();
+  keepClipboard();
+  restoreClipboard();
+  assert(files.empty()&&Editor::clipboard.empty());
+  Editor::clipboard="caf\xc3\xa9\n";
+  keepClipboard();
+  Editor::clipboard.clear();
+  restoreClipboard();
+  assert(Editor::clipboard=="caf\xc3\xa9\n");
+  files[clipFile]="\xc3";
+  restoreClipboard();
+  assert(Editor::clipboard=="caf\xc3\xa9\n");
+  // Opening a text ends the selection.
+  files={{draft,"safe"}};
+  editor.mark=3;
+  assert(loadDraft()&&!editor.selected());
 }

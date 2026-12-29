@@ -31,9 +31,9 @@ inline uint8_t repeatBit(int key){
 }
 // Repeats the last such key until it is released or anything else happens.
 struct KeyRepeat{
-  int key=0;
+  int key=0,mods=0;
   uint32_t next=0;
-  void start(int k,uint32_t now){key=repeatBit(k)?k:0;next=now+500;}
+  void start(int k,int m,uint32_t now){key=repeatBit(k)?k:0;mods=m;next=now+500;}
   void stop(){key=0;}
   bool due(uint8_t held,uint32_t now){
     if(!(held&repeatBit(key)))stop();

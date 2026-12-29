@@ -101,9 +101,26 @@ bool readText(const char* path){
   crlf=windows;
   editor.body.swap(data);
   editor.pos=editor.body.size();
+  editor.mark=Editor::none;
   editor.limit=false;
   editor.recount();
   return true;
+}
+
+// Sleep clears the memory, so the card keeps what was cut or copied.
+const char* const clipFile="/DECK/CLIPBOARD";
+void keepClipboard(){
+  if(Editor::clipboard.empty())return;
+  File f=SD_MMC.open(clipFile,FILE_WRITE);
+  if(f)f.write((const uint8_t*)Editor::clipboard.data(),Editor::clipboard.size());
+  f.close();
+}
+void restoreClipboard(){
+  if(!SD_MMC.exists(clipFile))return;
+  File f=SD_MMC.open(clipFile);
+  if(!f||f.size()>65536)return;
+  std::string data(f.size(),0);
+  if(f.read((uint8_t*)&data[0],data.size())==data.size()&&utf8::valid(data))Editor::clipboard.swap(data);
 }
 
 bool mountCard(){

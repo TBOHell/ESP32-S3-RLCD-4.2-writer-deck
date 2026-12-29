@@ -30,8 +30,24 @@ int main(){
     assert(keys-before<=6);
     if(i%500==0)e=Editor{};
     int code=rng()%85;
-    e.key(code,rng()%4);
+    int mods=rng()%4;
+    std::string old=e.body,cut=e.body.substr(e.from(),e.to()-e.from());
+    size_t from=e.from(),to=e.to();
+    bool changed=e.key(code,mods);
+    assert(changed||e.body==old);
+    if(changed&&from!=to){ // Whatever was typed or pasted took the place of the selection.
+      assert(e.pos>=from&&!old.compare(0,from,e.body,0,from));
+      size_t tail=old.size()-to;
+      assert(e.body.size()>=from+tail&&!old.compare(to,tail,e.body,e.body.size()-tail,tail));
+    }
+    if(code==27&&mods&1&&from!=to)assert(changed&&Editor::clipboard==cut);
+    assert(!changed||!e.selected());
+    int words=e.words;
+    e.recount();
+    assert(e.words==words);
+    assert(e.to()<=e.body.size());
     l.stride=19+4*(rng()%3)+5*(rng()%2);
+    if(code==81||code==82)e.hold(mods&2);
     if(code==81||code==82)e.pos=l.vertical(e.body,e.pos,code==82);
     assert(e.pos<=e.body.size());
     int height=i%3==0?284:i%3==1?260:232;

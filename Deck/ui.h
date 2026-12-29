@@ -69,6 +69,12 @@ void initUI(){
 void rightText(int x,int y,const char* text){
   screen->drawStr(x-screen->getStrWidth(text),y,text);
 }
+// Selected words are shown inverted.
+void highlight(int left,int top,int right,int height){
+  screen->setDrawColor(2);
+  screen->drawBox(left,top,right-left,height);
+  screen->setDrawColor(1);
+}
 const int edge=24; // Shared by every screen except the draft's own margins.
 void text(int y,const uint8_t* font,const char* words){
   screen->setFont(font);
@@ -82,16 +88,17 @@ void drawShortcuts(){
   static const char* const rows[][2]={
     {"Esc","Settings, or back"},{"F1","This page"},{"F2","Your texts"},
     {"Ctrl  S","Save now"},{"Ctrl  Q","Save and sleep"},
+    {"Shift   arrows","Select"},{"Ctrl  X  C  V","Cut, copy, paste"},
     {"Page Up, Down","Previous or next paragraph"},
     {"Right Alt   -  .","Em dash, ellipsis"},
     {"Right Alt   '  [  ]","Curly apostrophe and quotes"},
     {"Right Alt   letter","Accent, as in caf\u00e9"}};
-  int y=52;
+  int y=50;
   screen->setFont(u8g2_font_helvR10_te);
   for(auto& row:rows){
     screen->drawUTF8(edge,y,row[0]);
     screen->drawUTF8(168,y,row[1]);
-    y+=24;
+    y+=21;
   }
 }
 // One line in the current font, cut off before limit. Returns where it ended.
@@ -143,17 +150,21 @@ bool nameKey(int k,int m){
   naming.key(k,m);
   if(!nameAllowed(naming.body)||(naming.body.size()>60&&naming.body.size()>was.body.size()))naming=was;
   if(naming.body!=was.body)textProblem=nullptr;
-  return naming.pos!=was.pos||naming.body!=was.body;
+  return naming.pos!=was.pos||naming.mark!=was.mark||naming.body!=was.body;
 }
 void drawName(){
   text(96,u8g2_font_helvR14_te,"Name this text");
   screen->setFont(u8g2_font_helvR12_te);
   utf8::Text name=naming.body;
   // Measure off the screen, then slide a long name so the cursor stays in view.
-  int caret=line(-20000,0,20000,name.substr(0,naming.pos))+20000;
+  auto width=[&](size_t end){return line(-20000,0,20000,name.substr(0,end))+20000;};
+  int caret=width(naming.pos);
   int x=edge-std::max(0,caret-(396-2*edge));
   line(x,140,400-edge,name);
-  screen->drawVLine(x+caret,127,16);
+  if(naming.selected()){
+    int left=std::max(0,x+width(naming.from())),right=std::min(400,x+width(naming.to()));
+    highlight(left,126,right,18);
+  }else screen->drawVLine(x+caret,127,16);
   screen->drawHLine(edge,148,400-2*edge);
   if(textProblem)text(178,u8g2_font_helvR10_te,textProblem);
   else if(naming.body.empty()&&unnamed(renaming))text(178,u8g2_font_helvR10_te,("Leave it empty to keep "+title(renaming)+".").c_str());
@@ -192,16 +203,22 @@ void drawDraft(int inset,int height){
   size_t start=layout.view(editor.body,editor.pos,height);
   for(int line=0;line<height/layout.stride&&start<=editor.body.size();line++){
     int y=inset+layout.stride*(line+1)-5,x=layout.margin;
+    int left=-1,right=0; // The selected part of this line.
     size_t end=layout.next(editor.body,start);
     for(size_t i=start;i<end;){
-      if(i==editor.pos)screen->drawVLine(x-1,y-screen->getAscent(),screen->getAscent()+3);
+      bool selected=i>=editor.from()&&i<editor.to();
+      if(selected&&left<0)left=x;
+      if(selected)right=x+5; // Enough to show a selected line break.
+      if(i==editor.pos&&!editor.selected())screen->drawVLine(x-1,y-screen->getAscent(),screen->getAscent()+3);
       if(i==editor.body.size()||editor.body[i]=='\n')break;
       auto glyph=layout.glyph(editor.body,i);
       if(glyph.cp==0x2028||glyph.cp==0x2029)break;
       paintGlyph(x,y,glyph);
       x+=glyph.pixels;
+      if(selected)right=x;
       i=glyph.end;
     }
+    if(left>=0)highlight(left,y+5-layout.stride,right,layout.stride);
     start=end;
   }
 }
@@ -283,7 +300,7 @@ void draw(){
   const char* alert=saves.failures?"Save failed. Check the card, then Ctrl+S":
     dropped?"Missed input. Check text, Esc clears":
     powerState.warning?"Low battery. Connect power":
-    editor.limit?"Not enough space for character":
+    editor.limit?"Not enough space":
     editor.body.size()==65536?"Draft full":nullptr;
   bool setup=passkey||(pairing&&!keyboards&&!page&&mounted);
   // The buttons are named whenever they matter, and stay quiet while writing.
