@@ -29,8 +29,8 @@ static u8x8_display_info_t st7305_display_info = {
   /* pixel_height = */ 400
 };
 
-ST7305_U8g2::ST7305_U8g2(int sck, int mosi, int dc, int cs, int rst)
-  : _sck(sck), _mosi(mosi), _dc(dc), _cs(cs), _rst(rst)
+ST7305_U8g2::ST7305_U8g2(int sck, int mosi, int dc, int cs, int rst, int te)
+  : _sck(sck), _mosi(mosi), _dc(dc), _cs(cs), _rst(rst), _te(te)
 {
   _spi = new SPIClass(HSPI);
   g_lcd_instance = this;
@@ -73,6 +73,44 @@ void ST7305_U8g2::_cmd_data(uint8_t cmd, const uint8_t *data, size_t len)
     _spi->transferBytes((uint8_t *)data, nullptr, len);
   }
   digitalWrite(_cs, HIGH);
+}
+
+void IRAM_ATTR ST7305_U8g2::_onFrame(void *arg)
+{
+  auto *self = (ST7305_U8g2 *)arg;
+  uint32_t now = micros();
+  self->framePeriod = now - self->_frameAt;
+  self->_frameAt = now;
+  BaseType_t woken = pdFALSE;
+  xSemaphoreGiveFromISR(self->_frameStart, &woken);
+  portYIELD_FROM_ISR(woken);
+}
+
+// Sends the changed lines in one go, just as the panel starts a new pass, so no
+// pass shows half of the old picture and half of the new one.
+void ST7305_U8g2::_show()
+{
+  if (_frame.first > _frame.last) {
+    return;
+  }
+  const uint8_t columns[] = {0x12, 0x2A};
+  const uint8_t rows[] = {(uint8_t)_frame.first, (uint8_t)_frame.last};
+  _cmd_data(0x2A, columns, sizeof(columns));
+  _cmd_data(0x2B, rows, sizeof(rows));
+  if (_frameStart) {
+    xSemaphoreTake(_frameStart, 0);
+    if (xSemaphoreTake(_frameStart, pdMS_TO_TICKS(70)) != pdTRUE) {
+      missedFrames++; // No signal. Draw anyway.
+    }
+  }
+  uint32_t start = micros();
+  size_t size = (size_t)(_frame.last - _frame.first + 1) * PanelFrame::width;
+  _cmd_data(0x2C, _frame.bytes + _frame.first * PanelFrame::width, size);
+  sendTime = micros() - start;
+  if (sendTime > longestSend) {
+    longestSend = sendTime;
+  }
+  _frame.sent();
 }
 
 void ST7305_U8g2::reset()
@@ -121,59 +159,14 @@ uint8_t ST7305_U8g2::u8x8_d_st7305_custom(u8x8_t *u8x8, uint8_t msg, uint8_t arg
 
     case U8X8_MSG_DISPLAY_DRAW_TILE: {
       u8x8_tile_t *tile = (u8x8_tile_t *)arg_ptr;
-      uint8_t cnt = tile->cnt;
-      uint8_t y_pos = tile->y_pos;
-      uint8_t x_pos = tile->x_pos;
-
-      int first_col = x_pos * 8;
-      int last_col = (x_pos + cnt) * 8 - 1;
-      if (last_col >= 300) {
-        last_col = 299;
-      }
-
-      int addr_start = 0x12 + first_col / 12;
-      int addr_end = 0x12 + last_col / 12;
-      int send_start = (addr_start - 0x12) * 3;
-      int send_cnt = (addr_end - addr_start + 1) * 3;
-
-      int addr_first_col = (addr_start - 0x12) * 12;
-      int addr_last_col = (addr_end - 0x12) * 12 + 11;
-      if (addr_last_col >= 300) {
-        addr_last_col = 299;
-      }
-
-      uint8_t *row_base = tile->tile_ptr - ((uint16_t)x_pos * 8U);
-
-      uint8_t col_bounds[] = {(uint8_t)(0x3C - addr_end), (uint8_t)(0x3C - addr_start)};
-      g_lcd_instance->_cmd_data(0x2A, col_bounds, sizeof(col_bounds));
-
-      uint8_t row_bounds[] = {(uint8_t)(y_pos * 4), (uint8_t)(y_pos * 4 + 3)};
-      g_lcd_instance->_cmd_data(0x2B, row_bounds, sizeof(row_bounds));
-
-      static const uint8_t st_lut[4][4] = {
-        {0x00, 0x80, 0x40, 0xC0},
-        {0x00, 0x20, 0x10, 0x30},
-        {0x00, 0x08, 0x04, 0x0C},
-        {0x00, 0x02, 0x01, 0x03},
-      };
-
-      uint8_t all_rows[300] = {0};
-      for (int sr = 0; sr < 4; sr++) {
-        int shift = sr * 2;
-        int base_off = sr * send_cnt;
-        int idx = base_off + (addr_first_col >> 2) - send_start;
-
-        for (int col = addr_first_col; col <= addr_last_col; col += 4, idx++) {
-          all_rows[idx] = st_lut[0][(row_base[col] >> shift) & 3]
-                        | st_lut[1][(row_base[col + 1] >> shift) & 3]
-                        | st_lut[2][(row_base[col + 2] >> shift) & 3]
-                        | st_lut[3][(row_base[col + 3] >> shift) & 3];
-        }
-      }
-
-      g_lcd_instance->_cmd_data(0x2C, all_rows, (size_t)send_cnt * 4U);
+      // Only whole bands are drawn, so the picture is kept until it is complete.
+      g_lcd_instance->_frame.pack(tile->y_pos, tile->tile_ptr);
       break;
     }
+
+    case U8X8_MSG_DISPLAY_REFRESH:
+      g_lcd_instance->_show();
+      break;
 
     default:
       return 0;
@@ -207,6 +200,12 @@ void ST7305_U8g2::begin(uint8_t tile_buf_height, const u8g2_cb_t *rotation)
   u8g2_SetupBuffer(u, buffer, tbh, u8g2_ll_hvline_vertical_top_lsb, rotation);
   u8g2_InitDisplay(u);
   u8g2_SetPowerSave(u, 0);
+
+  _frameStart = xSemaphoreCreateBinary();
+  if (_frameStart) {
+    pinMode(_te, INPUT);
+    attachInterruptArg(_te, _onFrame, this, RISING);
+  }
 }
 
 void ST7305_U8g2::fullInit()

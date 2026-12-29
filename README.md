@@ -102,6 +102,8 @@ For a repeatable hardware check, before keyboard selection with no card mounted,
 
 ## Hardware verification still needed
 
+The panel redraws itself about 26 times a second and signals each new pass on GPIO6. The deck waits for that signal, then sends only the changed lines in one go. A full screen takes about 6 ms, so it stays ahead of the pass and old and new text should not mix. Sending ? over USB serial prints the measured timing.
+
 Check display orientation, SD round trips after reset, pairing and reconnection, powered USB enumeration, missed keys during saves, sleep current and wake. No measured battery runtime or end-to-end typing latency yet. The test board still reports an incorrect core dump image size at boot before it starts successfully.
 
 ## Unicode data

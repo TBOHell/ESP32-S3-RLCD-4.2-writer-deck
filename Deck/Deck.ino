@@ -109,6 +109,9 @@ void loop(){
     diagnostics.printf("Keyboard: %u key fields | %d channels%s | %lu reports, last %lu bytes\n",
                        (unsigned)keymap.fields.size(),keyChannels.load(),bootKeys?" (boot)":"",
                        (unsigned long)keyReports,(unsigned long)keyReportSize);
+    diagnostics.printf("Screen: pass every %lu us | last send %lu us, longest %lu us | %lu without signal\n",
+                       (unsigned long)lcd.framePeriod,(unsigned long)lcd.sendTime,
+                       (unsigned long)lcd.longestSend,(unsigned long)lcd.missedFrames);
   }
   if(!selected&&cmd=='T')testUnicode();
   if(!selected&&cmd=='B'&&!mounted&&ESP.getPsramSize())benchmarkLayout();

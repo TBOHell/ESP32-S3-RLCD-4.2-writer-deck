@@ -33,9 +33,10 @@ int main(){
   m.report(3,none,13);
   m.report(1,none,7);
   assert(!repeatHeld);
-  for(int k=79;k<=82;k++){
-    uint8_t arrow[7]={0,uint8_t(k),0,0,0,0,0};
-    m.report(1,arrow,7);
+  for(int k:{42,75,78,79,80,81,82})assert(repeatBit(k));
+  for(int k=4;k<0xe0;k++){ // Every key that repeats is seen as held, and no other.
+    uint8_t one[7]={0,uint8_t(k),0,0,0,0,0};
+    m.report(1,one,7);
     assert(repeatHeld==repeatBit(k));
   }
   m.report(1,none,7);

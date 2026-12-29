@@ -97,7 +97,7 @@ struct Keymap{
     uint8_t down=0;
     for(auto& h:held){
       mods|=h.keys[28]; // Modifiers may arrive in a report of their own.
-      for(int k:{42,79,80,81,82})if(h.keys[k/8]>>(k%8)&1)down|=repeatBit(k);
+      for(int k=4;k<0xe0;k++)if(h.keys[k/8]>>(k%8)&1)down|=repeatBit(k);
     }
     repeatHeld=down;
     for(int i=0;i<fresh;i++){
