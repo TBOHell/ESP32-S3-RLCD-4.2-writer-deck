@@ -1,0 +1,50 @@
+import FreeCAD as App, FreeCADGui as Gui, Part, traceback
+from pathlib import Path
+out=Path(__file__).resolve().parent
+V=App.Vector
+def box(w,h,z,t,r=0,x=0,y=0):
+    s=Part.makeBox(w,h,t,V(x-w/2,y-h/2,z))
+    if r: s=s.makeFillet(r,[e for e in s.Edges if e.BoundBox.ZLength>t-.01])
+    return s
+def cyl(r,z,t,x,y):
+    return Part.makeCylinder(r,t,V(x,y,z))
+def add(name,s,color):
+    assert s.isValid() and len(s.Solids)==1
+    obj=d.addObject('Part::Feature',name)
+    obj.Shape=s
+    obj.ViewObject.ShapeColor=color
+    obj.ViewObject.DisplayMode='Shaded'
+    return obj
+try:
+    d=App.newDocument('WriterDeck')
+    # Assumed 2 mm original rear acrylic, 1.78 mm cell clearance
+    front=28
+    seat=front-14.1+2
+    lip=front+.8
+    shell=box(100,77,0,lip,6).cut(box(94.4,71.8,2.5,32,2))
+    for x in (-42.75,42.75):
+        for y in (-30.55,31.55):
+            shell=shell.fuse(cyl(4,2,seat-2,x,y))
+            shell=shell.cut(cyl(3.15,-1,seat-2+1,x,y)).cut(cyl(1.5,0,20,x,y))
+    # provisional access windows
+    shell=shell.cut(box(38,10,15,10,2,0,38))
+    for x in (-49,49):
+        shell=shell.cut(box(10,27,15,10,2,x,0))
+    add('RearShell',shell.removeSplitter(),(.21,.26,.29))
+    face=box(100,77,lip,2,6)
+    # short locating tabs along outer edges, clear of module
+    for x in (-29,29):
+        for y in (-35.25,35.25):
+            face=face.fuse(box(13,.8,lip-2,2.2,0,x,y))
+    face=face.cut(box(85.8,64.6,lip-1,5,.6,-2.35,.75))
+    plate=add('Faceplate',face.removeSplitter(),(.92,.85,.69))
+    plate.Placement=App.Placement(V(0,86,-lip),App.Rotation())
+    d.recompute()
+    assert shell.common(face).Volume<.001
+    view=Gui.activeDocument().activeView()
+    view.viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()
+    d.saveAs(str(out/'WriterDeck-draft.FCStd'))
+    (out/'check.log').write_text('Two valid single solids. No assembled overlap.')
+except:
+    (out/'check.log').write_text(traceback.format_exc())
